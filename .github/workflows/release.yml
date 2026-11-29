@@ -82,10 +82,7 @@ jobs:
 
   release:
     name: Publish release
-    if: >-
-      startsWith(github.ref, 'refs/tags/') ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      github.event.head_commit.message == 'Release Pseudocode PrettyPrint v2.0.1')
+    if: startsWith(github.ref, 'refs/tags/')
     needs: build
     permissions:
       contents: write
@@ -101,11 +98,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          if [ "$GITHUB_REF_TYPE" = branch ]; then
-            gh release create v2.0.1 dist/* --target "$GITHUB_SHA" \
-              --title "Pseudocode PrettyPrint v2.0.1" --latest \
-              --notes "This release introduces a new app icon for macOS and Windows, improves live-preview performance, and fixes compatibility with older macOS 13 WebKit versions. Download the installer for your computer below."
-          elif gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" dist/* --clobber
           else
             gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes
