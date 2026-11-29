@@ -107,10 +107,11 @@ def tokenise(text: str, *, max_warnings: int = _DEFAULT_MAX_WARNINGS) -> Tokenis
         value = match.group()
 
         if kind is TokenKind.OTHER:
-            line, column = _line_col(text, match.start())
             if value in {'"', "“"}:
+                line, column = _line_col(text, match.start())
                 raise TokeniseError("Unterminated string literal", line, column)
             if len(warnings) < limit:
+                line, column = _line_col(text, match.start())
                 warnings.append(
                     LexWarning(
                         f"Unrecognised character {value!r}; rendered as plain text",

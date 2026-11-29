@@ -36,3 +36,37 @@ jobs:
 
       - name: Test
         run: python -m pytest
+
+  browser:
+    name: Test browser edition
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm test
+        working-directory: desktop
+      - run: node desktop/scripts/build-browser.mjs PrettyPrint.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PrettyPrint-browser
+          path: PrettyPrint.html
+
+  publish-browser-download:
+    name: Add browser edition to v2.0.1
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.event.head_commit.message == 'Publish the offline browser edition'
+    needs: [browser, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: PrettyPrint-browser
+      - run: gh release upload v2.0.1 PrettyPrint.html
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

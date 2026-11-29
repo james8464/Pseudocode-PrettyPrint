@@ -6,10 +6,11 @@ import contextlib
 import os
 import sys
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
+from typing import TextIO
 
 from pseudocode_prettyprint.highlight import HighlightedToken
 from pseudocode_prettyprint.rtf import write_rtf
@@ -146,6 +147,27 @@ def write_document(
     overwrite: bool = True,
 ) -> None:
     """Atomically write an RTF document to *path*."""
+    def write(stream: TextIO) -> None:
+        write_rtf(tokens, stream, highlighted=highlighted)
+
+    _write_atomic(path, write, encoding="ascii", overwrite=overwrite)
+
+
+def write_source(path: Path, text: str) -> None:
+    """Atomically write UTF-8 pseudocode source to *path*."""
+    def write(stream: TextIO) -> None:
+        stream.write(text)
+
+    _write_atomic(path, write, encoding="utf-8", overwrite=True)
+
+
+def _write_atomic(
+    path: Path,
+    write: Callable[[TextIO], None],
+    *,
+    encoding: str,
+    overwrite: bool,
+) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -160,12 +182,10 @@ def write_document(
         with os.fdopen(
             file_descriptor,
             "w",
-            # rtf_escape() converts every non-ASCII character to \uN, so the
-            # document is ASCII by construction; enforce that invariant.
-            encoding="ascii",
+            encoding=encoding,
             newline="",
         ) as stream:
-            write_rtf(tokens, stream, highlighted=highlighted)
+            write(stream)
             stream.flush()
             os.fsync(stream.fileno())
 
@@ -180,37 +200,6 @@ def write_document(
             # Publish the complete file atomically without replacing another writer.
             os.link(temporary_path, path)
             temporary_path.unlink()
-    except BaseException:
-        with contextlib.suppress(OSError):
-            temporary_path.unlink()
-        raise
-
-
-def write_source(path: Path, text: str) -> None:
-    """Atomically write UTF-8 pseudocode source to *path*."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-
-    file_descriptor, temporary_name = tempfile.mkstemp(
-        dir=path.parent,
-        prefix=f".{path.stem}.",
-        suffix=".tmp",
-    )
-    temporary_path = Path(temporary_name)
-
-    try:
-        with os.fdopen(
-            file_descriptor,
-            "w",
-            encoding="utf-8",
-            newline="",
-        ) as stream:
-            stream.write(text)
-            stream.flush()
-            os.fsync(stream.fileno())
-
-        os.chmod(temporary_path, 0o644)
-        os.replace(temporary_path, path)
     except BaseException:
         with contextlib.suppress(OSError):
             temporary_path.unlink()

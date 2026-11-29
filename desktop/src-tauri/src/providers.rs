@@ -96,12 +96,11 @@ pub async fn classify(
 
 fn parse_classes(message: &str) -> Result<BTreeMap<String, String>, serde_json::Error> {
     let message = message.trim();
-    let message = if let Some(fenced) = message.strip_prefix("```") {
-        let without_language = fenced.strip_prefix("json").unwrap_or(fenced);
-        without_language.trim().strip_suffix("```").unwrap_or(without_language)
-    } else {
-        message
-    };
+    let message = message
+        .strip_prefix("```")
+        .and_then(|fenced| fenced.strip_suffix("```"))
+        .map(|fenced| fenced.strip_prefix("json").unwrap_or(fenced).trim())
+        .unwrap_or(message);
     let mapping: BTreeMap<String, Value> = serde_json::from_str(message)?;
     Ok(mapping
         .into_iter()

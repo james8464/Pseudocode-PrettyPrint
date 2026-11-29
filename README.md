@@ -2,6 +2,8 @@
 
 ## Install
 
+**Mac without an Apple Developer-signed installer:** [Download PrettyPrint.html](https://github.com/james8464/Pseudocode-PrettyPrint/releases/latest/download/PrettyPrint.html), then open it in Safari or another browser. Live Cambridge highlighting, formatted copy and RTF export work offline. AI highlighting is available in the desktop app.
+
 Choose your installer below. Each download comes from the [latest GitHub release](https://github.com/james8464/Pseudocode-PrettyPrint/releases/latest).
 
 | Computer | Installer | What to do |

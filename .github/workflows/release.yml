@@ -136,12 +136,19 @@ jobs:
       contents: write
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
       - uses: actions/download-artifact@v4
         with:
+          pattern: app-*
           path: dist
           merge-multiple: true
 
-      - name: Publish installers
+      - run: node desktop/scripts/build-browser.mjs dist/PrettyPrint.html
+
+      - name: Publish downloads
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

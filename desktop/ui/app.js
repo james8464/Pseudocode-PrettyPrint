@@ -25,6 +25,7 @@ const sourceLines = get("source-lines");
 const previewLines = get("preview-lines");
 
 source.value = example;
+get("ai").hidden = !invoke;
 try {
   get("wrap").checked = localStorage.getItem("wrap") === "true";
 } catch {
@@ -189,6 +190,15 @@ get("clear").addEventListener("click", () => {
   }
 });
 
+function download(text, name, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 async function save(rich) {
   if (rich && source.value !== renderedSource) refresh();
   if (rich && !rendered) return;
@@ -201,12 +211,7 @@ async function save(rich) {
       name = await invoke("save_file", { name, text, rich });
       if (!name) return;
     } else {
-      const url = URL.createObjectURL(new Blob([text], { type: rich ? "application/rtf" : "text/plain" }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = name;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      download(text, name, rich ? "application/rtf" : "text/plain");
     }
     if (!rich) {
       saved = text;
@@ -221,6 +226,25 @@ async function save(rich) {
   }
 }
 
+function copyInBrowser(text, html) {
+  // Local HTML files can lack the asynchronous Clipboard API in Safari.
+  let copied = false;
+  function writeClipboard(event) {
+    if (!event.clipboardData) return;
+    event.clipboardData.setData("text/plain", text);
+    event.clipboardData.setData("text/html", html);
+    event.preventDefault();
+    copied = true;
+  }
+  document.addEventListener("copy", writeClipboard, { once: true });
+  try {
+    document.execCommand("copy");
+    return copied;
+  } finally {
+    document.removeEventListener("copy", writeClipboard);
+  }
+}
+
 get("export").addEventListener("click", () => save(true));
 get("copy").addEventListener("click", async () => {
   if (source.value !== renderedSource) refresh();
@@ -229,7 +253,10 @@ get("copy").addEventListener("click", async () => {
   const html = toHtml(rendered.runs);
   try {
     if (invoke) await invoke("copy_formatted", { text, html });
-    else {
+    else if (!copyInBrowser(text, html)) {
+      if (!navigator.clipboard?.write || !globalThis.ClipboardItem) {
+        throw new Error("Use Export RTF to save the formatted text.");
+      }
       await navigator.clipboard.write([new ClipboardItem({
         "text/plain": new Blob([text], { type: "text/plain" }),
         "text/html": new Blob([html], { type: "text/html" }),
@@ -247,10 +274,7 @@ get("copy").addEventListener("click", async () => {
 });
 
 get("ai").addEventListener("click", () => {
-  if (!invoke) {
-    status("AI Highlighting is available in the desktop app.");
-    return;
-  }
+  if (!invoke) return;
   dialog.showModal();
   get("model").focus();
 });
