@@ -44,7 +44,7 @@ def settings_path() -> Path:
 class Settings:
     """User-adjustable application state that survives restarts."""
 
-    theme: str = "light"
+    theme: str = "system"
     font_size: int = 13
     wrap: bool = True
     geometry: str = ""
@@ -79,10 +79,10 @@ def _coerce_settings(raw: Any) -> Settings:
 
     # Deep validation with type checking for each field
     validated_theme = _as_text(raw.get("theme"), defaults.theme)
-    if validated_theme not in {"light", "dark"}:
+    if validated_theme not in {"light", "dark", "system"}:
         validated_theme = defaults.theme
 
-    validated_font_size = _MIN_FONT_SIZE
+    validated_font_size = defaults.font_size
     font_size_raw = raw.get("font_size")
     if isinstance(font_size_raw, int) and not isinstance(font_size_raw, bool):
         validated_font_size = max(_MIN_FONT_SIZE, min(_MAX_FONT_SIZE, font_size_raw))
@@ -126,7 +126,7 @@ def load_settings(path: Path | None = None) -> Settings:
     target = Path(path) if path is not None else settings_path()
     try:
         text = target.read_text(encoding="utf-8")
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return Settings()
     try:
         raw = json.loads(text)

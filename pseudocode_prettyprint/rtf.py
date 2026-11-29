@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from typing import TextIO
 
 from pseudocode_prettyprint.constants import COLOURS, Colour
-from pseudocode_prettyprint.highlight import highlight_tokens
+from pseudocode_prettyprint.highlight import HighlightedToken, highlight_tokens
 from pseudocode_prettyprint.tokeniser import Token
 
 # RTF colours are 1-indexed; colour 0 is "auto".
@@ -111,8 +111,8 @@ def build_rtf_footer() -> str:
 class _RtfRenderer:
     """Stream one token sequence to an RTF stream, tracking formatting state."""
 
-    def __init__(self, tokens: Sequence[Token]) -> None:
-        self._tokens = tokens
+    def __init__(self, items: Sequence[HighlightedToken]) -> None:
+        self._items = items
         self._current_cf: Colour | None = None
         self._current_bold = False
 
@@ -133,10 +133,7 @@ class _RtfRenderer:
         self._set_cf(stream, Colour.BLACK)
         self._set_bold(stream, False)
 
-        # Pre-compute highlighting to avoid repeated calls in the loop
-        highlighted = highlight_tokens(self._tokens)
-
-        for item in highlighted:
+        for item in self._items:
             if item.colour is not None:
                 self._set_cf(stream, item.colour)
             self._set_bold(stream, item.bold)
@@ -149,15 +146,23 @@ class _RtfRenderer:
         self._set_bold(stream, False)
 
 
-def render_rtf(tokens: Sequence[Token]) -> str:
+def render_rtf(
+    tokens: Sequence[Token], *, highlighted: Sequence[HighlightedToken] | None = None
+) -> str:
     """Render tokens as an RTF document."""
     buffer = io.StringIO()
-    write_rtf(tokens, buffer)
+    write_rtf(tokens, buffer, highlighted=highlighted)
     return buffer.getvalue()
 
 
-def write_rtf(tokens: Sequence[Token], stream: TextIO) -> None:
+def write_rtf(
+    tokens: Sequence[Token],
+    stream: TextIO,
+    *,
+    highlighted: Sequence[HighlightedToken] | None = None,
+) -> None:
     """Write a complete RTF document for *tokens* to *stream*."""
     stream.write(build_rtf_header())
-    _RtfRenderer(tokens).write(stream)
+    items = highlight_tokens(tokens) if highlighted is None else highlighted
+    _RtfRenderer(items).write(stream)
     stream.write(build_rtf_footer())

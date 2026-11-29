@@ -1,100 +1,73 @@
 # Pseudocode PrettyPrint
 
-Convert Cambridge-style pseudocode into syntax-highlighted RTF. Ships with a
-native desktop app for macOS and Windows, plus a scriptable command-line
-interface.
-
-The pseudocode format follows the Cambridge International syllabus; see the
-[full guide](https://www.cambridgeinternational.org/Images/697401-2026-pseudocode-guide-for-teachers.pdf).
-The colour scheme is based on Xcode's light-mode pretty-print style. Apple's
-design guidelines are available
-[here](https://developer.apple.com/design/human-interface-guidelines/color).
-
-## Download the desktop app
-
-Open the [Releases](https://github.com/james8464/Pseudocode-PrettyPrint/releases)
-page and download the build for your computer:
-
-| Platform | File |
-|----------|------|
-| macOS, Apple silicon | `PseudocodePrettyPrint-macOS-arm64.dmg` |
-| macOS, Intel | `PseudocodePrettyPrint-macOS-x86_64.dmg` |
-| Windows 10/11, 64-bit | `PseudocodePrettyPrint-Windows-x64.zip` |
-
-On macOS, open the `.dmg` and drag the app into Applications. On Windows,
-unzip the archive and run `PseudocodePrettyPrint.exe`.
-
-The builds are not code-signed. On first launch:
-
-- **macOS:** right-click the app and choose **Open**, then confirm.
-- **Windows:** if SmartScreen appears, choose **More info → Run anyway**.
-
-You only need to do this once per download.
+Turn pseudocode into highlighted text you can paste into documents. The macOS
+and Windows apps share one interface and Rust/Tauri desktop code. Cambridge
+highlighting runs offline. The Python command-line tool also remains available.
 
 ## Desktop app
 
-![Pseudocode PrettyPrint desktop app in light mode](docs/app.jpg)
+Paste or open pseudocode to see the live preview. **Copy Formatted** copies
+styled text with a plain-text fallback. **Export RTF** saves a document for
+Word, Pages, and other rich-text editors.
 
-The window gives you a pseudocode editor and a live syntax-highlighted preview
-side by side.
-
-<details>
-<summary>Dark appearance</summary>
-
-![Pseudocode PrettyPrint desktop app in dark mode](docs/app-dark.jpg)
-
-</details>
-
-- Live preview as you type, with the same rules as the RTF export.
-- Light and dark appearances.
-- Open and save UTF-8 pseudocode files, including recent-file shortcuts.
-- Export RTF, or copy the RTF markup to the clipboard.
-- Find text, adjust the font size, and toggle word wrap.
-- Remembers your theme, text size, window position, and recent files.
-- Clear error messages for unterminated strings and unsupported characters.
-
-### Keyboard shortcuts
+Use **AI Highlighting** for other dialects. Choose OpenAI, Anthropic, or Google
+Gemini, then enter a model ID and your key for that provider. The app sends
+the current text to that provider only when you select **Highlight**. It
+does not save the key or let a response replace your pseudocode. An edit
+returns the preview to Cambridge highlighting.
 
 | Action | macOS | Windows |
 |--------|-------|---------|
-| Open | Cmd+O | Ctrl+O |
+| Open pseudocode | Cmd+O | Ctrl+O |
 | Save pseudocode | Cmd+S | Ctrl+S |
-| Save pseudocode as | Cmd+Shift+S | Ctrl+Shift+S |
 | Export RTF | Cmd+E | Ctrl+E |
-| Copy RTF | Cmd+Shift+C | Ctrl+Shift+C |
-| Find | Cmd+F | Ctrl+F |
-| Larger / smaller text | Cmd+plus / Cmd+minus | Ctrl+plus / Ctrl+minus |
-| Reset text size | Cmd+0 | Ctrl+0 |
-| Refresh preview | F5 | F5 |
-| Syntax guide | F1 | F1 |
-| Quit | Cmd+Q | Ctrl+Q |
+| Copy formatted text | Cmd+Shift+C | Ctrl+Shift+C |
 
-Settings are stored in the platform's usual per-user location:
+## Download or build the desktop app
 
-- macOS: `~/Library/Application Support/PseudocodePrettyPrint/settings.json`
-- Windows: `%APPDATA%\PseudocodePrettyPrint\settings.json`
-- Linux: `~/.config/PseudocodePrettyPrint/settings.json`
+Installers are available from [Releases](https://github.com/james8464/Pseudocode-PrettyPrint/releases)
+after a release is tagged. The [desktop builds workflow](https://github.com/james8464/Pseudocode-PrettyPrint/actions/workflows/release.yml)
+also makes installers available for individual runs.
 
-## Run from source
+| Platform | Installer |
+|----------|------|
+| macOS 13+, Apple silicon | `PseudocodePrettyPrint-macOS-arm64.dmg` |
+| macOS 13+, Intel | `PseudocodePrettyPrint-macOS-x86_64.dmg` |
+| Windows, 64-bit with WebView2 | `PseudocodePrettyPrint-Windows-x64.exe` |
 
-Python 3.10 or newer is required, with Tkinter available. There are no runtime
-dependencies outside the standard library.
+To build locally, install Node.js, stable Rust, and the [Tauri platform
+prerequisites](https://v2.tauri.app/start/prerequisites/). Run these commands
+from the repository root:
 
-```bash
+```sh
+cd desktop
+npm test
+cargo test --manifest-path src-tauri/Cargo.toml
+npx --yes @tauri-apps/cli@2 build --bundles dmg   # macOS
+npx --yes @tauri-apps/cli@2 build --bundles nsis  # Windows
+```
+
+Build on the corresponding operating system. Installers are under
+`desktop/src-tauri/target/release/bundle`. The packaging workflow produces
+unsigned builds. Public distribution should use macOS Developer ID signing
+and notarisation and a trusted Windows signing certificate.
+
+For a browser preview of the interface without Rust, serve `desktop/ui`
+over localhost. The browser preview supports formatting and export.
+Provider requests and system file dialogs use the desktop host.
+
+## Python CLI and original Tk interface
+
+Python 3.10 or newer is required. To install the CLI and run the original
+Tk interface from source:
+
+```sh
 python3 -m pip install -e .
 pseudocode-prettyprint-gui
 ```
 
-You can also launch the app without installing:
-
-```bash
-python3 -m pseudocode_prettyprint.gui
-python3 main.py --gui
-```
-
-If your Python was installed with Homebrew and Tkinter is missing, install it
-with `brew install python-tk@3.13` (matching your Python version). The
-python.org installers for macOS and Windows include Tkinter.
+Tkinter is required for the original interface. The cross-platform desktop
+installer is built from `desktop/`.
 
 ## Command line
 
@@ -250,40 +223,8 @@ pytest
 GUI tests that need a display are skipped automatically when no display is
 available, so the suite still runs on headless CI.
 
-## Building desktop apps
-
-The release workflow builds macOS and Windows bundles when a `v*` tag is
-pushed:
-
-```bash
-git tag v1.2.0
-git push origin v1.2.0
-```
-
-To build locally, install PyInstaller and run the command for your platform:
-
-```bash
-python3 -m pip install -e ".[build]"
-
-# macOS
-pyinstaller --noconfirm --clean --windowed \
-  --name "Pseudocode PrettyPrint" \
-  --osx-bundle-identifier com.james8464.pseudocodeprettyprint \
-  --icon packaging/icons/app.icns \
-  --paths . \
-  packaging/gui_entry.py
-
-# Windows
-python packaging/make_version_info.py build/version_info.txt
-pyinstaller --noconfirm --clean --onefile --windowed \
-  --name PseudocodePrettyPrint \
-  --icon packaging/icons/app.ico \
-  --version-file build/version_info.txt \
-  --paths . packaging/gui_entry.py
-```
-
-The committed icon files are generated from `packaging/make_icon.swift`; on macOS,
-`./packaging/build_icons.sh` regenerates both the `.icns` and `.ico`.
+The icon source is `packaging/make_icon.swift`. The app uses the same icon
+artwork on both platforms.
 
 ## Licence
 

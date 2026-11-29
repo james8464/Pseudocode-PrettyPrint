@@ -14,14 +14,25 @@ import tkinter as tk
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
+from queue import Empty, SimpleQueue
+from threading import Thread
 from tkinter import filedialog, messagebox, ttk
 from tkinter import font as tkfont
 from typing import Any, Literal
 
 from pseudocode_prettyprint import __version__
+from pseudocode_prettyprint.ai import (
+    PROVIDERS,
+    SOURCE_LIMIT,
+    ClassificationError,
+    apply_classification,
+    classify,
+    flexible_tokens,
+)
+from pseudocode_prettyprint.clipboard import copy_formatted
 from pseudocode_prettyprint.constants import COLOURS, KEYWORDS, Colour
 from pseudocode_prettyprint.file_io import write_document, write_source
-from pseudocode_prettyprint.highlight import highlight_tokens
+from pseudocode_prettyprint.highlight import HighlightedToken, highlight_tokens
 from pseudocode_prettyprint.rtf import render_rtf
 from pseudocode_prettyprint.settings import (
     Settings,
@@ -31,7 +42,6 @@ from pseudocode_prettyprint.settings import (
 from pseudocode_prettyprint.tokeniser import (
     LexWarning,
     Token,
-    TokeniseError,
     tokenise,
 )
 
@@ -42,9 +52,6 @@ _MAX_FONT_SIZE = 32
 _PREVIEW_DELAY_MS = 120
 _PREVIEW_LARGE_DELAY_MS = 350
 _PREVIEW_CHAR_LIMIT = 120_000
-
-# Cache for preview optimization
-_preview_cache: dict[str, tuple[tuple[Token, ...], tuple[str, ...]]] = {}
 
 _SAMPLE = """// Pseudocode PrettyPrint example
 DECLARE total : INTEGER
@@ -154,9 +161,15 @@ class PseudocodeApp:
     ) -> None:
         self.root = root
         self.settings = settings or load_settings()
-        self.palette = _pick_palette(self.settings.theme)
         self._is_mac = root.tk.call("tk", "windowingsystem") == "aqua"
         self._primary = "Command" if self._is_mac else "Control"
+        self.palette = _pick_palette(self._appearance())
+        self._rendered_source: str | None = None
+        self._highlighted: tuple[HighlightedToken, ...] = ()
+        self._ai_source: str | None = None
+        self._ai_classes: dict[str, Colour] = {}
+        self._ai_job: SimpleQueue[dict[str, Colour] | ClassificationError] | None = None
+        self._ai_dialog: tk.Toplevel | None = None
 
         self._source_path: Path | None = None
         self._last_export_path: Path | None = None
@@ -169,8 +182,6 @@ class PseudocodeApp:
         self._find_window: tk.Toplevel | None = None
         self._find_entry: tk.Entry | None = None
         self._last_search = ""
-
-        self._cache_status_var = None
 
         self._theme_var = tk.StringVar(value=self.settings.theme)
         self._wrap_var = tk.BooleanVar(value=self.settings.wrap)
@@ -189,7 +200,7 @@ class PseudocodeApp:
         if initial_file is not None:
             self.root.after(80, lambda: self.open_path(initial_file))
         else:
-            self.root.after(_PREVIEW_DELAY_MS, self._refresh_preview)
+            self._schedule_preview()
 
     # ------------------------------------------------------------------
     # Construction
@@ -213,11 +224,7 @@ class PseudocodeApp:
         if not family:
             family = str(tkfont.nametofont("TkFixedFont").actual("family"))
 
-        self._ui_family = "SF Pro Text"
-        if self._ui_family not in available:
-            self._ui_family = "Helvetica" if self._is_mac else "Segoe UI"
-        if self._ui_family not in available:
-            self._ui_family = "TkDefaultFont"
+        self._ui_family = str(tkfont.nametofont("TkDefaultFont").actual("family"))
 
         size = self.settings.font_size
         self.editor_font = tkfont.Font(
@@ -229,10 +236,12 @@ class PseudocodeApp:
 
     def _configure_root(self) -> None:
         self.root.title(APP_NAME)
-        self.root.minsize(780, 500)
+        self.root.minsize(720, 450)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         self.root.columnconfigure(0, weight=1)
-        self.root.rowconfigure(2, weight=1)
+        self.root.rowconfigure(1, weight=1)
+        self.root.bind("<<ThemeChanged>>", self._sync_appearance)
+        self.root.bind("<FocusIn>", self._sync_appearance, add="+")
 
     def _make_button(
         self, parent: tk.Misc, text: str, command: Any, kind: str
@@ -242,12 +251,18 @@ class PseudocodeApp:
             text=text,
             command=command,
             style=f"{kind.title()}.TButton",
-            cursor="hand2",
+            default="active" if kind == "primary" else "normal",
         )
         return button
 
     def _build_menu(self) -> None:
         menubar = tk.Menu(self.root)
+
+        if self._is_mac:
+            apple_menu = tk.Menu(menubar, name="apple", tearoff=False)
+            apple_menu.add_command(label=f"About {APP_NAME}", command=self._show_about)
+            menubar.add_cascade(label=APP_NAME, menu=apple_menu)
+            self.root.createcommand("tk::mac::Quit", self._on_close)
 
         file_menu = tk.Menu(menubar, tearoff=False)
         file_menu.add_command(
@@ -279,16 +294,17 @@ class PseudocodeApp:
             command=self.save_rtf_as,
         )
         file_menu.add_command(
-            label="Copy RTF to Clipboard",
+            label="Copy Formatted Text",
             accelerator=f"{self._primary}+Shift+C",
             command=self.copy_rtf,
         )
-        file_menu.add_separator()
-        file_menu.add_command(
-            label="Quit",
-            accelerator=f"{self._primary}+Q",
-            command=self._on_close,
-        )
+        if not self._is_mac:
+            file_menu.add_separator()
+            file_menu.add_command(
+                label="Quit",
+                accelerator=f"{self._primary}+Q",
+                command=self._on_close,
+            )
         menubar.add_cascade(label="File", menu=file_menu)
 
         edit_menu = tk.Menu(menubar, tearoff=False)
@@ -331,6 +347,12 @@ class PseudocodeApp:
         menubar.add_cascade(label="Edit", menu=edit_menu)
 
         view_menu = tk.Menu(menubar, tearoff=False)
+        view_menu.add_radiobutton(
+            label="System Appearance",
+            variable=self._theme_var,
+            value="system",
+            command=lambda: self._set_theme("system"),
+        )
         view_menu.add_radiobutton(
             label="Light Appearance",
             variable=self._theme_var,
@@ -377,7 +399,8 @@ class PseudocodeApp:
             label="Warnings",
             command=self._show_warnings,
         )
-        help_menu.add_command(label="About", command=self._show_about)
+        if not self._is_mac:
+            help_menu.add_command(label="About", command=self._show_about)
         menubar.add_cascade(label="Help", menu=help_menu)
 
         self.root.config(menu=menubar)
@@ -385,66 +408,33 @@ class PseudocodeApp:
     def _build_interface(self) -> None:
         palette = self.palette
 
-        self.header = tk.Frame(self.root, bg=palette.window)
-        self.header.grid(row=0, column=0, sticky="ew", padx=18, pady=(14, 4))
-        self.header.columnconfigure(1, weight=1)
-
-        self.title_label = tk.Label(
-            self.header,
-            text=APP_NAME,
-            anchor="w",
-            font=(self._ui_family, 18, "bold"),
-        )
-        self.title_label.grid(row=0, column=0, sticky="w")
-
-        self.subtitle_label = tk.Label(
-            self.header,
-            text="Cambridge-style pseudocode  →  highlighted RTF",
-            anchor="w",
-            font=(self._ui_family, 11),
-        )
-        self.subtitle_label.grid(row=1, column=0, sticky="w", pady=(2, 0))
-
-        self.theme_button = self._make_button(
-            self.header,
-            "Dark mode",
-            self._toggle_theme,
-            "secondary",
-        )
-        self.theme_button.grid(row=0, column=2, rowspan=2, sticky="e")
-
         self.toolbar = tk.Frame(self.root, bg=palette.window)
-        self.toolbar.grid(row=1, column=0, sticky="ew", padx=18, pady=(6, 10))
+        self.toolbar.grid(row=0, column=0, sticky="ew", padx=16, pady=12)
+        self.toolbar.columnconfigure(2, weight=1)
 
         self.open_button = self._make_button(
-            self.toolbar, "Open", self.open_file, "secondary"
-        )
-        self.save_button = self._make_button(
-            self.toolbar, "Save", self.save_source, "secondary"
-        )
-        self.export_button = self._make_button(
-            self.toolbar, "Export RTF", self.save_rtf, "primary"
-        )
-        self.copy_button = self._make_button(
-            self.toolbar, "Copy RTF", self.copy_rtf, "secondary"
+            self.toolbar, "Open…", self.open_file, "secondary"
         )
         self.example_button = self._make_button(
             self.toolbar, "Example", self.load_example, "secondary"
         )
-        self.clear_button = self._make_button(
-            self.toolbar, "Clear", self.clear_editor, "secondary"
+        self.ai_button = self._make_button(
+            self.toolbar, "AI Highlighting…", self._open_ai, "secondary"
         )
-        for index, button in enumerate(
-            (
-                self.open_button,
-                self.save_button,
-                self.export_button,
-                self.copy_button,
-                self.example_button,
-                self.clear_button,
-            )
+        self.export_button = self._make_button(
+            self.toolbar, "Export RTF…", self.save_rtf_as, "secondary"
+        )
+        self.copy_button = self._make_button(
+            self.toolbar, "Copy Formatted", self.copy_rtf, "primary"
+        )
+        for column, button in (
+            (0, self.open_button),
+            (1, self.example_button),
+            (3, self.ai_button),
+            (4, self.export_button),
+            (5, self.copy_button),
         ):
-            button.grid(row=0, column=index, padx=(0, 6), sticky="w")
+            button.grid(row=0, column=column, padx=(0, 4) if column < 5 else 0)
 
         self.main = tk.PanedWindow(
             self.root,
@@ -454,7 +444,7 @@ class PseudocodeApp:
             borderwidth=0,
             bg=palette.border,
         )
-        self.main.grid(row=2, column=0, sticky="nsew", padx=18)
+        self.main.grid(row=1, column=0, sticky="nsew", padx=16)
 
         self.editor_frame, self.editor = self._build_pane(
             self.main, "Pseudocode", editable=True
@@ -462,11 +452,11 @@ class PseudocodeApp:
         self.preview_frame, self.preview = self._build_pane(
             self.main, "Preview", editable=False
         )
-        self.main.add(self.editor_frame, stretch="always")
-        self.main.add(self.preview_frame, stretch="always")
+        self.main.add(self.editor_frame, stretch="always", minsize=220)
+        self.main.add(self.preview_frame, stretch="always", minsize=220)
 
         self.status_bar = tk.Frame(self.root, bg=palette.status)
-        self.status_bar.grid(row=3, column=0, sticky="ew", pady=(10, 0))
+        self.status_bar.grid(row=2, column=0, sticky="ew", pady=(8, 0))
         self.status_bar.columnconfigure(0, weight=1)
 
         self.status_label = tk.Label(
@@ -476,18 +466,6 @@ class PseudocodeApp:
             font=(self._ui_family, 10),
         )
         self.status_label.grid(row=0, column=0, sticky="ew", padx=18, pady=5)
-
-        # Cache status label for monitoring preview cache
-        self._cache_status_var = tk.StringVar(value="Cache: 0 entries")
-        cache_label = tk.Label(
-            self.status_bar,
-            textvariable=self._cache_status_var,
-            anchor="e",
-            font=(self._ui_family, 10),
-        )
-        cache_label.grid(row=0, column=1, sticky="e", padx=18, pady=5)
-
-        self._update_cache_status()
 
         self.position_label = tk.Label(
             self.status_bar,
@@ -503,7 +481,13 @@ class PseudocodeApp:
         self.editor.bind("<Tab>", self._on_tab)
         self.editor.bind("<Shift-Tab>", self._on_shift_tab)
         self.editor.bind("<Return>", self._on_return)
+        self.editor.bind("<Control-Tab>", lambda _event: self._move_editor_focus(False))
+        self.editor.bind(
+            "<Control-Shift-Tab>", lambda _event: self._move_editor_focus(True)
+        )
         self.editor.bind("<Escape>", lambda _event: self._close_find())
+        self.copy_button.state(["disabled"])
+        self.export_button.state(["disabled"])
         self.editor.focus_set()
 
     def _build_pane(
@@ -521,11 +505,11 @@ class PseudocodeApp:
 
         label = tk.Label(
             frame,
-            text=title.upper(),
+            text=title,
             anchor="w",
             bg=palette.panel,
             fg=palette.muted,
-            font=(self._ui_family, 9, "bold"),
+            font=(self._ui_family, 11, "bold"),
             padx=12,
             pady=7,
         )
@@ -547,11 +531,13 @@ class PseudocodeApp:
             highlightthickness=0,
             padx=12,
             pady=10,
-            tabs="4c",
-            cursor="xterm" if editable else "arrow",
+            tabs=self.editor_font.measure("    "),
+            cursor="xterm",
+            spacing1=2,
+            spacing3=2,
         )
         if not editable:
-            text.configure(state="disabled", takefocus=0)
+            text.configure(state="disabled", takefocus=True)
 
         scrollbar = ttk.Scrollbar(frame, orient="vertical", command=text.yview)
         horizontal = ttk.Scrollbar(
@@ -582,11 +568,7 @@ class PseudocodeApp:
     def _apply_theme(self) -> None:
         palette = self.palette
         self.root.configure(bg=palette.window)
-        self.header.configure(bg=palette.window)
         self.toolbar.configure(bg=palette.window)
-
-        self.title_label.configure(bg=palette.window, fg=palette.text)
-        self.subtitle_label.configure(bg=palette.window, fg=palette.muted)
 
         self.main.configure(bg=palette.border)
         for frame in (self.editor_frame, self.preview_frame):
@@ -609,12 +591,18 @@ class PseudocodeApp:
 
         self._configure_preview_tags()
         self._configure_ttk()
-        self._refresh_theme_button()
 
     def _configure_ttk(self) -> None:
         palette = self.palette
         style = ttk.Style(self.root)
-        with contextlib.suppress(tk.TclError):
+        native_theme = "aqua" if self._is_mac else "vista"
+        if native_theme in style.theme_names() and (
+            self._is_mac or self.palette is _LIGHT
+        ):
+            if style.theme_use() != native_theme:
+                style.theme_use(native_theme)
+            return
+        if style.theme_use() != "clam":
             style.theme_use("clam")
         style.configure(
             "Primary.TButton",
@@ -643,7 +631,7 @@ class PseudocodeApp:
             bordercolor=palette.border,
             lightcolor=palette.button,
             darkcolor=palette.button,
-            focuscolor=palette.border,
+            focuscolor=palette.accent,
             padding=(14, 7),
             font=(self._ui_family, 10),
             relief="flat",
@@ -694,28 +682,45 @@ class PseudocodeApp:
             foreground="#FFFFFF",
         )
 
-    def _refresh_theme_button(self) -> None:
-        label = "Light mode" if self.settings.theme == "dark" else "Dark mode"
-        self.theme_button.configure(text=label)
+    def _appearance(self) -> str:
+        if self.settings.theme != "system":
+            return self.settings.theme
+        if self._is_mac:
+            with contextlib.suppress(tk.TclError):
+                red, green, blue = self.root.winfo_rgb("systemWindowBackgroundColor")
+                return "dark" if max(red, green, blue) < 32768 else "light"
+        if sys.platform == "win32":
+            import winreg
+
+            with contextlib.suppress(OSError), winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER,
+                r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+            ) as key:
+                value, _ = winreg.QueryValueEx(key, "AppsUseLightTheme")
+                return "light" if value else "dark"
+        return "light"
+
+    def _sync_appearance(self, _event: object = None) -> None:
+        palette = _pick_palette(self._appearance())
+        if palette is not self.palette:
+            self.palette = palette
+            self._apply_theme()
 
     def _set_theme(self, theme: str) -> None:
-        if theme not in {"light", "dark"}:
+        if theme not in {"light", "dark", "system"}:
             return
         self.settings.theme = theme
         self._theme_var.set(theme)
-        self.palette = _pick_palette(theme)
-        self._apply_theme()
+        self._sync_appearance()
         self._persist_settings()
-        self._refresh_preview()
-
-    def _toggle_theme(self) -> None:
-        self._set_theme("light" if self.settings.theme == "dark" else "dark")
 
     def _set_font_size(self, size: int) -> None:
         size = max(_MIN_FONT_SIZE, min(_MAX_FONT_SIZE, size))
         self.settings.font_size = size
         self.editor_font.configure(size=size)
         self.bold_font.configure(size=size)
+        for widget in (self.editor, self.preview):
+            widget.configure(tabs=self.editor_font.measure("    "))
         self._configure_preview_tags()
         self._persist_settings()
 
@@ -750,7 +755,7 @@ class PseudocodeApp:
             callback()
             return "break"
 
-        self.root.bind_all(sequence, handler)
+        self.root.bind(sequence, handler)
 
     def _bind_shortcuts(self) -> None:
         primary = self._primary
@@ -765,7 +770,7 @@ class PseudocodeApp:
         self._bind(f"<{primary}-equal>", lambda: self._change_font_size(1))
         self._bind(f"<{primary}-minus>", lambda: self._change_font_size(-1))
         self._bind(f"<{primary}-0>", lambda: self._set_font_size(13))
-        self._bind("<F5>", self._refresh_preview)
+        self._bind("<F5>", self._force_preview)
         self._bind("<F1>", self._show_syntax_guide)
 
     def _editor_event(self, sequence: str) -> None:
@@ -786,6 +791,14 @@ class PseudocodeApp:
         self.editor.focus_set()
         self.editor.tag_add("sel", "1.0", "end-1c")
         self.editor.mark_set("insert", "end-1c")
+
+    def _move_editor_focus(self, backwards: bool) -> str:
+        next_widget = (
+            self.editor.tk_focusPrev() if backwards else self.editor.tk_focusNext()
+        )
+        if next_widget is not None:
+            next_widget.focus_set()
+        return "break"
 
     def _on_tab(self, _event: object) -> str:
         self.editor.insert("insert", "    ")
@@ -818,6 +831,12 @@ class PseudocodeApp:
             return
         self.editor.edit_modified(False)
         self._dirty = True
+        if self._ai_source is not None and self._ai_source != self.editor.get(
+            "1.0", "end-1c"
+        ):
+            self._ai_source = None
+            self._ai_classes = {}
+            self._rendered_source = None
         self._update_title()
         self._schedule_preview()
         self._update_position()
@@ -839,128 +858,77 @@ class PseudocodeApp:
         self.preview.insert("1.0", text, tag)
         self.preview.configure(state="disabled")
 
-    def _update_cache_status(self) -> None:
-        """Update status with cache information for debugging."""
-        if hasattr(self, '_cache_status_var') and self._cache_status_var:
-            self._cache_status_var.set(f"Cache: {len(_preview_cache)} entries")
-
-    def _clear_cache(self) -> None:
-        """Clear the preview cache to free memory."""
-        global _preview_cache
-        _preview_cache.clear()
-        if hasattr(self, '_cache_status_var') and self._cache_status_var:
-            self._cache_status_var.set("Cache: cleared")
+    def _force_preview(self) -> None:
+        self._rendered_source = None
+        self._refresh_preview()
 
     def _refresh_preview(self) -> None:
-        self._preview_job = None
+        if self._preview_job is not None:
+            self.root.after_cancel(self._preview_job)
+            self._preview_job = None
         source = self.editor.get("1.0", "end-1c")
-
-        # Early exit for very large files to prevent memory issues
-        if len(source) > _PREVIEW_CHAR_LIMIT:
-            self._preview_error = True
-            self._preview_error_message = (
-                f"File too large for preview ({len(source):,} characters, "
-                f"limit {_PREVIEW_CHAR_LIMIT:,})"
-            )
-            self._tokens = ()
-            self._warnings = ()
-            self._set_preview_message(
-                "⚠ File too large for preview\n\n"
-                f"This file contains {len(source):,} characters which exceeds "
-                f"the preview limit of {_PREVIEW_CHAR_LIMIT:,}. Try editing a "
-                "smaller portion of the file.",
-                "error",
-            )
-            self._set_status(
-                f"Error: File too large ({len(source):,} chars)", error=True
-            )
+        if source == self._rendered_source:
             return
+        self._rendered_source = source
+        self._preview_error = False
+        self._preview_error_message = ""
+        self._tokens = ()
+        self._warnings = ()
+        self._highlighted = ()
+        self.copy_button.state(["disabled"])
+        self.export_button.state(["disabled"])
 
         if not source.strip():
-            self._preview_error = False
-            self._preview_error_message = ""
-            self._tokens = ()
-            self._warnings = ()
-            self._set_preview_message(
-                "Your highlighted pseudocode will appear here.\n\n"
-                "Open a file, paste some pseudocode, or load the example.",
-                "muted",
-            )
-            self._set_status("Ready — open a file or start typing.")
-            return
-
-        # Check cache for identical content to avoid re-tokenization
-        cache_key = hash(source)
-        if cache_key in _preview_cache:
-            cached_tokens, cached_warnings = _preview_cache[cache_key]
-            self._preview_error = False
-            self._preview_error_message = ""
-            self._tokens = cached_tokens
-            self._warnings = cached_warnings
-            truncated = self._render_preview(cached_tokens)
-            self._update_cache_status()
+            self._set_preview_message("Paste pseudocode for a live preview.", "muted")
+            self._set_status("Cambridge highlighting")
             return
 
         try:
-            result = tokenise(source)
-        except TokeniseError as error:
+            if len(source) > _PREVIEW_CHAR_LIMIT:
+                raise ValueError(f"Preview limit: {_PREVIEW_CHAR_LIMIT:,} characters.")
+            if source == self._ai_source:
+                self._tokens = flexible_tokens(source)
+                self._highlighted = apply_classification(self._tokens, self._ai_classes)
+                mode = "AI highlighting"
+            else:
+                result = tokenise(source)
+                self._tokens, self._warnings = result.tokens, result.warnings
+                self._highlighted = highlight_tokens(self._tokens)
+                mode = "Cambridge highlighting"
+        except (ValueError, tk.TclError) as error:
             self._preview_error = True
             self._preview_error_message = str(error)
-            self._tokens = ()
-            self._warnings = ()
-            self._set_preview_message(f"⚠  {error}", "error")
-            self._set_status(f"Error: {error}", error=True)
+            self._set_preview_message(str(error), "error")
+            self._set_status(str(error), error=True)
             return
 
-        self._preview_error = False
-        self._preview_error_message = ""
-        self._tokens = result.tokens
-        self._warnings = result.warnings
-
-        # Cache the result for reuse
-        _preview_cache[cache_key] = (result.tokens, result.warnings)
-        self._update_cache_status()
-
-        truncated = self._render_preview(result.tokens)
-
-        message = f"Ready · {len(result.tokens):,} tokens"
-        if result.warnings:
-            message += f" · {len(result.warnings)} warning(s)"
-        if truncated:
-            message += " · preview limited"
-        self._set_status(message)
+        self._render_preview()
+        warnings = f" · {len(self._warnings)} warning(s)" if self._warnings else ""
+        self._set_status(mode + warnings)
+        self.copy_button.state(["!disabled"])
+        self.export_button.state(["!disabled"])
         self._update_position()
 
-    def _render_preview(self, tokens: tuple[Token, ...]) -> bool:
-        """Render up to the preview limit; return whether it was truncated."""
+    def _render_preview(self) -> None:
+        """Insert styled runs in batches to limit Python-to-Tcl calls."""
+        scroll = self.preview.yview()[0]
         self.preview.configure(state="normal")
         self.preview.delete("1.0", "end")
-        budget = _PREVIEW_CHAR_LIMIT
-        truncated = False
-        for item in highlight_tokens(tokens):
-            if len(item.text) > budget:
-                truncated = True
-                break
-            start = self.preview.index("end-1c")
-            self.preview.insert("end", item.text)
-            end = self.preview.index("end-1c")
-            if item.colour is not None:
-                self.preview.tag_add(
-                    f"colour_{item.colour.value}", start, end
-                )
-            if item.bold:
-                self.preview.tag_add("bold", start, end)
-            budget -= len(item.text)
-        if truncated:
-            self.preview.insert(
-                "end",
-                "\n\n… preview limited to the first "
-                f"{_PREVIEW_CHAR_LIMIT:,} characters. "
-                "Export still includes the whole document. …",
-                "muted",
+        fragments: list[str | tuple[str, ...]] = []
+        for item in self._highlighted:
+            tags: tuple[str, ...] = (
+                (f"colour_{item.colour.value}",) if item.colour else ()
             )
+            if item.bold:
+                tags += ("bold",)
+            fragments.extend((item.text, tags))
+            if len(fragments) >= 512:
+                self.preview.tk.call(str(self.preview), "insert", "end", *fragments)
+                fragments.clear()
+        if fragments:
+            self.preview.tk.call(str(self.preview), "insert", "end", *fragments)
         self.preview.configure(state="disabled")
-        return truncated
+        self.preview.yview_moveto(scroll)
 
     def _update_position(self, _event: object = None) -> None:
         line, column = self.editor.index("insert").split(".")
@@ -971,8 +939,12 @@ class PseudocodeApp:
 
     def _update_title(self) -> None:
         name = self._source_path.name if self._source_path else "Untitled"
-        marker = " •" if self._dirty else ""
-        self.root.title(f"{name}{marker} — {APP_NAME}")
+        marker = " •" if self._dirty and not self._is_mac else ""
+        title = f"{name}{marker}" if self._is_mac else f"{name}{marker} — {APP_NAME}"
+        self.root.title(title)
+        if self._is_mac:
+            with contextlib.suppress(tk.TclError):
+                self.root.attributes("-modified", self._dirty)
 
     # ------------------------------------------------------------------
     # Status bar
@@ -1146,7 +1118,7 @@ class PseudocodeApp:
         if not self._prepare_export():
             return False
         try:
-            write_document(path, self._tokens)
+            write_document(path, self._tokens, highlighted=self._highlighted)
         except (OSError, UnicodeEncodeError) as error:
             messagebox.showerror(
                 "Cannot save output",
@@ -1164,19 +1136,147 @@ class PseudocodeApp:
     def copy_rtf(self) -> None:
         if not self._prepare_export():
             return
-        document = render_rtf(self._tokens)
+        document = render_rtf(self._tokens, highlighted=self._highlighted)
         try:
-            self.root.clipboard_clear()
-            self.root.clipboard_append(document)
-            self.root.update_idletasks()
-        except tk.TclError as error:
-            messagebox.showerror(
-                "Cannot copy",
-                f"The clipboard is unavailable:\n{error}",
+            copy_formatted(self.root, self.editor.get("1.0", "end-1c"), document)
+        except (OSError, tk.TclError, ValueError) as error:
+            messagebox.showerror("Cannot copy", str(error), parent=self.root)
+            return
+        self._set_status("Formatted text copied")
+
+    def _open_ai(self) -> None:
+        if self._ai_dialog is not None:
+            self._ai_dialog.lift()
+            return
+        if self._ai_job is not None:
+            return
+
+        source = self.editor.get("1.0", "end-1c")
+        if not source.strip() or len(source) > SOURCE_LIMIT:
+            messagebox.showinfo(
+                "AI Highlighting",
+                f"Enter between 1 and {SOURCE_LIMIT:,} characters first.",
                 parent=self.root,
             )
             return
-        self._set_status("RTF copied to the clipboard.")
+
+        dialog = tk.Toplevel(self.root)
+        self._ai_dialog = dialog
+        dialog.title("AI Highlighting")
+        dialog.transient(self.root)
+        dialog.resizable(False, False)
+        fields = ttk.Frame(dialog, padding=20)
+        fields.grid(sticky="nsew")
+        fields.columnconfigure(1, weight=1)
+
+        provider = tk.StringVar(master=dialog, value="OpenAI")
+        model = tk.StringVar(master=dialog)
+        api_key = tk.StringVar(master=dialog)
+        message = tk.StringVar(master=dialog)
+        chooser = ttk.Combobox(
+            fields, textvariable=provider, values=tuple(PROVIDERS), state="readonly"
+        )
+        model_entry = ttk.Entry(fields, textvariable=model, width=30)
+        key_entry = ttk.Entry(fields, textvariable=api_key, show="•", width=30)
+        for row, (label, control) in enumerate(
+            (("Provider", chooser), ("Model ID", model_entry), ("API key", key_entry))
+        ):
+            ttk.Label(fields, text=label).grid(
+                row=row, column=0, sticky="w", padx=(0, 12)
+            )
+            control.grid(row=row, column=1, sticky="ew", pady=4)
+
+        ttk.Label(
+            fields,
+            text="Highlight sends this pseudocode to the selected provider. "
+            "The API key is used for this request only.",
+            wraplength=340,
+            justify="left",
+        ).grid(row=3, column=0, columnspan=2, sticky="w", pady=(10, 4))
+        ttk.Label(
+            fields, textvariable=message, foreground=self.palette.error, wraplength=340,
+        ).grid(row=4, column=0, columnspan=2, sticky="w")
+
+        def close() -> None:
+            api_key.set("")
+            self._ai_dialog = None
+            dialog.destroy()
+
+        def submit() -> None:
+            name = provider.get()
+            identifier = model.get().strip()
+            key = api_key.get().strip()
+            if not identifier or not key:
+                message.set("Enter the provider's model ID and API key.")
+                (model_entry if not identifier else key_entry).focus_set()
+                return
+            close()
+            self._start_ai(name, identifier, key, source)
+
+        actions = ttk.Frame(fields)
+        actions.grid(row=5, column=0, columnspan=2, sticky="e", pady=(12, 0))
+        if source == self._ai_source:
+            def reset() -> None:
+                close()
+                self._ai_source = None
+                self._ai_classes = {}
+                self._rendered_source = None
+                self._refresh_preview()
+
+            ttk.Button(actions, text="Use Cambridge", command=reset).pack(
+                side="left", padx=(0, 10)
+            )
+        ttk.Button(actions, text="Cancel", command=close).pack(side="left", padx=(0, 6))
+        ttk.Button(actions, text="Highlight", command=submit, default="active").pack(
+            side="left"
+        )
+        dialog.bind("<Escape>", lambda _event: close())
+        model_entry.bind("<Return>", lambda _event: submit())
+        key_entry.bind("<Return>", lambda _event: submit())
+        dialog.protocol("WM_DELETE_WINDOW", close)
+        dialog.wait_visibility()
+        dialog.grab_set()
+        model_entry.focus_set()
+
+    def _start_ai(self, provider: str, model: str, key: str, source: str) -> None:
+        result: SimpleQueue[dict[str, Colour] | ClassificationError] = SimpleQueue()
+        self._ai_job = result
+        self.ai_button.state(["disabled"])
+        self.ai_button.configure(text="Highlighting…")
+        self._set_status(f"Classifying with {provider}…")
+
+        def request() -> None:
+            try:
+                result.put(classify(provider, model, key, source))
+            except ClassificationError as error:
+                # Exception tracebacks can hold the request arguments.
+                result.put(ClassificationError(str(error)))
+
+        Thread(target=request, daemon=True).start()
+        self.root.after(75, lambda: self._finish_ai(result, source))
+
+    def _finish_ai(
+        self, result: SimpleQueue[dict[str, Colour] | ClassificationError], source: str
+    ) -> None:
+        try:
+            outcome = result.get_nowait()
+        except Empty:
+            self.root.after(75, lambda: self._finish_ai(result, source))
+            return
+
+        self._ai_job = None
+        self.ai_button.configure(text="AI Highlighting…")
+        self.ai_button.state(["!disabled"])
+        if self.editor.get("1.0", "end-1c") != source:
+            self._set_status("Pseudocode changed. Run AI Highlighting again.")
+        elif isinstance(outcome, ClassificationError):
+            self._set_status(str(outcome), error=True)
+        elif not outcome:
+            self._set_status("The provider returned no usable highlights.", error=True)
+        else:
+            self._ai_source, self._ai_classes = source, outcome
+            self._rendered_source = None
+            self._refresh_preview()
 
     def load_example(self) -> None:
         current = self.editor.get("1.0", "end-1c")

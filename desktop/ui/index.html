@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Pseudocode PrettyPrint</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main class="app">
+    <header class="toolbar" aria-label="Document toolbar">
+      <div class="document">
+        <span class="document-icon" aria-hidden="true">&gt;_</span>
+        <span class="document-label"><strong id="file-name">Untitled</strong><span id="document-state">Example</span></span>
+      </div>
+      <div class="tools">
+        <button id="open" type="button">Open…</button>
+        <button id="example" type="button">Example</button>
+        <span class="tool-divider" aria-hidden="true"></span>
+        <button id="ai" type="button">AI Highlighting…</button>
+        <button id="export" type="button">Export RTF…</button>
+        <button id="copy" class="primary" type="button">Copy Formatted</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <section class="pane" aria-labelledby="source-title">
+        <header class="pane-header"><h1 id="source-title">Pseudocode</h1><button type="button" id="clear" class="quiet">Clear</button></header>
+        <div class="source-body">
+          <div id="source-lines" aria-hidden="true" class="gutter"></div>
+          <textarea id="source" aria-labelledby="source-title" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Paste or type pseudocode"></textarea>
+        </div>
+      </section>
+      <section class="pane preview-pane" aria-labelledby="preview-title">
+        <header class="pane-header">
+          <h2 id="preview-title">Preview</h2>
+          <button class="quiet mode" id="mode" type="button" hidden>Use Cambridge</button>
+          <span id="dialect" class="dialect">Cambridge</span>
+        </header>
+        <div class="preview-body">
+          <div id="preview-lines" aria-hidden="true" class="gutter"></div>
+          <pre id="preview" tabindex="0" aria-labelledby="preview-title"></pre>
+          <div class="empty" id="empty" hidden>
+            <strong>No pseudocode yet</strong>
+            <span>Your formatted text will appear here.</span>
+          </div>
+        </div>
+      </section>
+    </div>
+    <footer class="statusbar">
+      <div class="status" role="status" id="status">Ready</div>
+      <div class="view-options">
+        <label class="wrap"><input id="wrap" type="checkbox"> Wrap lines</label>
+        <span id="position" aria-label="Cursor position">Ln 1, Col 1</span>
+      </div>
+    </footer>
+  </main>
+
+  <dialog id="ai-dialog" aria-labelledby="ai-title">
+    <form id="ai-form">
+      <h2 id="ai-title">AI Highlighting</h2>
+      <p>Choose a provider to highlight a different pseudocode dialect. Highlight sends the current text to that provider and uses the key for this request.</p>
+      <label for="provider">Provider</label>
+      <select id="provider"><option>OpenAI</option><option>Anthropic</option><option>Google Gemini</option></select>
+      <label for="model">Model ID</label>
+      <input id="model" type="text" required autocomplete="off" spellcheck="false" placeholder="Enter a model ID">
+      <label for="key">API key</label>
+      <input id="key" type="password" required autocomplete="off" spellcheck="false">
+      <div class="dialog-actions">
+        <button id="cancel" type="button">Cancel</button>
+        <button class="primary" type="submit">Highlight</button>
+      </div>
+    </form>
+  </dialog>
+  <input type="file" id="file-picker" hidden accept=".txt,.pseudo,.pseudocode,.psc,text/plain">
+</body>
+</html>

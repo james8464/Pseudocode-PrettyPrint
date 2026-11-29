@@ -52,7 +52,7 @@ class SettingsTests(unittest.TestCase):
             path = Path(directory) / "settings.json"
             path.write_text(json.dumps(raw), encoding="utf-8")
             settings = load_settings(path)
-        self.assertEqual(settings.theme, "light")
+        self.assertEqual(settings.theme, Settings().theme)
         self.assertEqual(settings.font_size, 32)
         self.assertTrue(settings.wrap)
         self.assertEqual(settings.geometry, "")

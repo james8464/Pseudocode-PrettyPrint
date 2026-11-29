@@ -27,3 +27,7 @@ packaging/icons/app-1024.png
 
 # Generated documents
 outputs/*.rtf
+
+# Tauri build output
+desktop/src-tauri/target/
+desktop/src-tauri/gen/

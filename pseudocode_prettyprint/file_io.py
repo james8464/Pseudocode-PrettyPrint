@@ -6,10 +6,12 @@ import contextlib
 import os
 import sys
 import tempfile
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 
+from pseudocode_prettyprint.highlight import HighlightedToken
 from pseudocode_prettyprint.rtf import write_rtf
 from pseudocode_prettyprint.tokeniser import LexWarning, Token, tokenise
 
@@ -113,7 +115,7 @@ def choose_output_path(
     max_attempts = 1000
     for _attempt in range(max_attempts):
         candidate = output_dir / _output_name(number)
-        if not candidate.exists():
+        if not os.path.lexists(candidate):
             return candidate
         number += 1
     raise FileExistsError(
@@ -124,24 +126,25 @@ def choose_output_path(
 def unique_file_path(path: Path) -> Path:
     """Return *path*, or a numbered sibling if it already exists."""
     path = Path(path)
-    if not path.exists():
+    if not os.path.lexists(path):
         return path
 
     for number in range(2, 1000):  # Reasonable limit to prevent infinite loops
         candidate = path.with_name(f"{path.stem}_{number}{path.suffix}")
-        # Use atomic check-and-act to avoid race conditions
-        try:
-            candidate.touch(exist_ok=False)
+        if not os.path.lexists(candidate):
             return candidate
-        except FileExistsError:
-            # File was created by another process, try next number
-            continue
     raise FileExistsError(
         f"Could not find a free output name near {path} after 999 attempts"
     )
 
 
-def write_document(path: Path, tokens: tuple[Token, ...]) -> None:
+def write_document(
+    path: Path,
+    tokens: tuple[Token, ...],
+    *,
+    highlighted: Sequence[HighlightedToken] | None = None,
+    overwrite: bool = True,
+) -> None:
     """Atomically write an RTF document to *path*."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -162,14 +165,21 @@ def write_document(path: Path, tokens: tuple[Token, ...]) -> None:
             encoding="ascii",
             newline="",
         ) as stream:
-            write_rtf(tokens, stream)
+            write_rtf(tokens, stream, highlighted=highlighted)
             stream.flush()
             os.fsync(stream.fileno())
 
         # mkstemp creates files with 0600 permissions; give the final
         # document normal user-readable permissions.
         os.chmod(temporary_path, 0o644)
-        os.replace(temporary_path, path)
+        if overwrite:
+            os.replace(temporary_path, path)
+        elif os.name == "nt":
+            os.rename(temporary_path, path)
+        else:
+            # Publish the complete file atomically without replacing another writer.
+            os.link(temporary_path, path)
+            temporary_path.unlink()
     except BaseException:
         with contextlib.suppress(OSError):
             temporary_path.unlink()
@@ -219,22 +229,20 @@ def process_input(
 
     result = render_document(text)
 
-    if output_file is not None:
-        destination = Path(output_file)
-        if destination.is_dir():
-            destination = choose_output_path(
-                destination,
-                counter=counter,
-                force=force,
-            )
-        elif not force:
-            destination = unique_file_path(destination)
-    else:
-        destination = choose_output_path(
-            output_dir or Path.cwd() / "outputs",
-            counter=counter,
-            force=force,
-        )
+    directory = output_dir or Path.cwd() / "outputs"
+    if output_file is not None and output_file.is_dir():
+        directory, output_file = output_file, None
 
-    write_document(destination, result.tokens)
-    return destination, result
+    for _ in range(1000):
+        if output_file is None:
+            destination = choose_output_path(directory, counter=counter, force=force)
+        else:
+            destination = output_file if force else unique_file_path(output_file)
+        try:
+            write_document(destination, result.tokens, overwrite=force)
+        except FileExistsError:
+            if force or not os.path.lexists(destination):
+                raise
+        else:
+            return destination, result
+    raise FileExistsError("Could not reserve an output file after 1000 attempts")

@@ -4,9 +4,12 @@ These are skipped automatically on machines or CI runners without a GUI, so
 the rest of the suite still runs everywhere.
 """
 
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 try:
     import tkinter
@@ -18,12 +21,15 @@ def _display_available() -> bool:
     if tkinter is None:
         return False
     try:
-        root = tkinter.Tk()
-        root.withdraw()
-        root.destroy()
-    except Exception:  # pragma: no cover - depends on the environment
+        probe = subprocess.run(
+            [sys.executable, "-c", "import tkinter; tkinter.Tk().destroy()"],
+            capture_output=True,
+            timeout=15,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
         return False
-    return True
+    return probe.returncode == 0
 
 
 DISPLAY_AVAILABLE = _display_available()
@@ -38,6 +44,9 @@ class GuiSmokeTests(unittest.TestCase):
         assert tkinter is not None
         self.root = tkinter.Tk()
         self.root.withdraw()
+        fake_save = patch("pseudocode_prettyprint.gui.save_settings")
+        fake_save.start()
+        self.addCleanup(fake_save.stop)
         self.app = PseudocodeApp(self.root, settings=Settings())
 
     def tearDown(self) -> None:
@@ -101,13 +110,20 @@ class GuiSmokeTests(unittest.TestCase):
         self.assertEqual(self.app.settings.font_size, 9)
 
     def test_empty_editor_refuses_export(self) -> None:
-        from unittest.mock import patch
-
         self.app.editor.delete("1.0", "end")
         self.app._refresh_preview()
         with patch("pseudocode_prettyprint.gui.messagebox.showinfo") as info:
             self.assertFalse(self.app._prepare_export())
         info.assert_called_once()
+
+    def test_copy_supplies_source_and_rtf(self) -> None:
+        source = 'PRINT "hi"\n'
+        self.app.editor.insert("1.0", source)
+        with patch("pseudocode_prettyprint.gui.copy_formatted") as copy:
+            self.app.copy_rtf()
+        self.assertEqual(copy.call_args.args[:2], (self.root, source))
+        self.assertTrue(copy.call_args.args[2].startswith("{\\rtf1"))
+        self.assertIn("\\b PRINT", copy.call_args.args[2])
 
 
 if __name__ == "__main__":
