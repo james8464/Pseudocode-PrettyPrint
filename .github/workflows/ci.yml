@@ -52,21 +52,3 @@ jobs:
         with:
           name: PrettyPrint-browser
           path: PrettyPrint.html
-
-  publish-browser-download:
-    name: Add browser edition to v2.0.1
-    if: >-
-      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      github.event.head_commit.message == 'Publish the offline browser edition'
-    needs: [browser, test]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: PrettyPrint-browser
-      - run: gh release upload v2.0.1 PrettyPrint.html
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
