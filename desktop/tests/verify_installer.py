@@ -45,6 +45,17 @@ def verify_macos(installer: Path, *, require_notarization: bool) -> None:
         try:
             app = mount / "Pseudocode PrettyPrint.app" / "Contents"
             assert (mount / "Applications").readlink() == Path("/Applications")
+            artwork = (
+                Path(__file__).resolve().parents[1]
+                / "src-tauri" / "installer" / "background.tiff"
+            )
+            assert (mount / ".background" / artwork.name).read_bytes() == (
+                artwork.read_bytes()
+            ), "The disk image does not contain the configured background"
+            finder_layout = (mount / ".DS_Store").read_bytes()
+            assert b"icvp" in finder_layout and finder_layout.count(b"Iloc") >= 2, (
+                "Finder did not save the installer icon positions"
+            )
             with (app / "Info.plist").open("rb") as plist_file:
                 metadata = plistlib.load(plist_file)
             icon = metadata["CFBundleIconFile"]

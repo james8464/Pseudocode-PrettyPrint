@@ -21,6 +21,14 @@
   "bundle": {
     "active": true,
     "icon": ["icons/icon.png", "icons/icon.icns", "icons/icon.ico"],
-    "macOS": { "minimumSystemVersion": "13.0" }
+    "macOS": {
+      "minimumSystemVersion": "13.0",
+      "dmg": {
+        "background": "installer/background.tiff",
+        "windowSize": { "width": 680, "height": 378 },
+        "appPosition": { "x": 182, "y": 170 },
+        "applicationFolderPosition": { "x": 498, "y": 170 }
+      }
+    }
   }
 }
