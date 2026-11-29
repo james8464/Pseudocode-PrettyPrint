@@ -16,9 +16,20 @@ let rendered = null;
 let statusTimer;
 let refreshTimer;
 let renderedSource;
+let indexedSource;
+let lineStarts = [0];
+let displayedLineCount = 0;
+let displayedPreview = false;
+
+const sourceLines = get("source-lines");
+const previewLines = get("preview-lines");
 
 source.value = example;
-get("wrap").checked = localStorage.getItem("wrap") === "true";
+try {
+  get("wrap").checked = localStorage.getItem("wrap") === "true";
+} catch {
+  // Preferences are optional in restricted webviews.
+}
 document.documentElement.classList.toggle("wrap-lines", get("wrap").checked);
 
 function status(message, error = false) {
@@ -27,12 +38,33 @@ function status(message, error = false) {
   get("status").classList.toggle("error", error);
 }
 
+function indexLines(text) {
+  if (text === indexedSource) return;
+  indexedSource = text;
+  lineStarts = [0];
+  for (let after = 0;;) {
+    const newline = text.indexOf("\n", after);
+    if (newline === -1) break;
+    after = newline + 1;
+    lineStarts.push(after);
+  }
+}
+
 function updatePosition() {
+  const text = source.value;
+  indexLines(text);
   const offset = source.selectionStart;
-  const before = source.value.slice(0, offset);
-  const line = before.split("\n").length;
-  const column = Array.from(before.slice(before.lastIndexOf("\n") + 1)).length + 1;
-  get("position").textContent = `Ln ${line}, Col ${column}`;
+  let low = 0, high = lineStarts.length - 1;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (lineStarts[middle] <= offset) low = middle;
+    else high = middle - 1;
+  }
+  let column = 1;
+  for (let index = lineStarts[low]; index < offset; column++) {
+    index += text.codePointAt(index) > 0xFFFF ? 2 : 1;
+  }
+  get("position").textContent = `Ln ${low + 1}, Col ${column}`;
 }
 
 function refresh() {
@@ -56,12 +88,21 @@ function refresh() {
   if (rendered && text.endsWith("\n")) fragment.append("\n");
   preview.replaceChildren(fragment);
   [preview.scrollLeft, preview.scrollTop] = scroll;
-  const lineCount = text.split("\n").length;
-  const numbers = Array.from({ length: Math.min(lineCount, maxPreview) }, (_, index) => index + 1).join("\n");
-  get("source-lines").textContent = numbers;
-  get("preview-lines").textContent = rendered ? numbers : "";
-  get("source-lines").scrollTop = source.scrollTop;
-  get("preview-lines").scrollTop = preview.scrollTop;
+  indexLines(text);
+  const lineCount = lineStarts.length;
+  const gutterCount = Math.min(lineCount, maxPreview);
+  if (displayedLineCount !== gutterCount) {
+    displayedLineCount = gutterCount;
+    sourceLines.textContent = Array.from(
+      { length: gutterCount }, (_, index) => index + 1,
+    ).join("\n");
+    previewLines.textContent = rendered ? sourceLines.textContent : "";
+  } else if (displayedPreview !== Boolean(rendered)) {
+    previewLines.textContent = rendered ? sourceLines.textContent : "";
+  }
+  displayedPreview = Boolean(rendered);
+  sourceLines.scrollTop = source.scrollTop;
+  previewLines.scrollTop = preview.scrollTop;
   get("empty").hidden = !empty;
   get("copy").disabled = !rendered;
   get("export").disabled = !rendered;
@@ -107,11 +148,11 @@ function changed() {
 }
 source.addEventListener("input", changed);
 for (const event of ["select", "keyup", "click"]) source.addEventListener(event, updatePosition);
-source.addEventListener("scroll", () => { get("source-lines").scrollTop = source.scrollTop; });
-preview.addEventListener("scroll", () => { get("preview-lines").scrollTop = preview.scrollTop; });
+source.addEventListener("scroll", () => { sourceLines.scrollTop = source.scrollTop; });
+preview.addEventListener("scroll", () => { previewLines.scrollTop = preview.scrollTop; });
 get("wrap").addEventListener("input", event => {
-  localStorage.setItem("wrap", String(event.target.checked));
   document.documentElement.classList.toggle("wrap-lines", event.target.checked);
+  try { localStorage.setItem("wrap", String(event.target.checked)); } catch {}
 });
 
 get("open").addEventListener("click", async () => {
@@ -197,7 +238,7 @@ get("copy").addEventListener("click", async () => {
     status("Copied formatted text");
     statusTimer = setTimeout(() => {
       if (source.value !== renderedSource) return;
-      const lines = source.value.split("\n").length;
+      const lines = lineStarts.length;
       status(`${lines} ${lines === 1 ? "line" : "lines"}`);
     }, 2200);
   } catch (error) {

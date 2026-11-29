@@ -76,13 +76,60 @@ fn copy_formatted(text: String, html: String) -> Result<(), String> {
         .map_err(str::to_owned)
 }
 
+
+#[cfg(target_os = "macos")]
+fn set_application_icon() {
+    use objc2::{AllocAnyThread, MainThreadMarker};
+    use objc2_app_kit::{NSApplication, NSImage};
+    use objc2_foundation::NSData;
+
+    if let Some(main_thread) = MainThreadMarker::new() {
+        let app = NSApplication::sharedApplication(main_thread);
+        let data = NSData::with_bytes(include_bytes!("../icons/icon.png"));
+        if let Some(icon) = NSImage::initWithData(NSImage::alloc(), &data) {
+            // AppKit requires the application icon to be set on the main thread.
+            unsafe { app.setApplicationIconImage(Some(&icon)) };
+        }
+    }
+}
+
+fn checking_startup() -> bool {
+    std::env::args_os().any(|argument| argument == "--verify-startup")
+}
+
+#[tauri::command]
+fn finish_startup_check(app: tauri::AppHandle) {
+    if checking_startup() {
+        app.exit(0);
+    }
+}
+
 fn main() {
+    let verify_startup = checking_startup();
     tauri::Builder::default()
+        .setup(|_| {
+            #[cfg(target_os = "macos")]
+            set_application_icon();
+            Ok(())
+        })
+        .on_page_load(move |webview, payload| {
+            if verify_startup && payload.event() == tauri::webview::PageLoadEvent::Finished {
+                let _ = webview.eval(
+                    "const smokeTimer = setInterval(() => {
+                        const preview = document.querySelector('#preview .code-keyword');
+                        if (!preview || document.getElementById('copy').disabled) return;
+                        clearInterval(smokeTimer);
+                        window.__TAURI__.core.invoke('finish_startup_check');
+                    }, 50);",
+                );
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             open_source,
             save_file,
             copy_formatted,
-            providers::classify
+            providers::classify,
+            finish_startup_check
         ])
         .run(tauri::generate_context!())
         .expect("Unable to start Pseudocode PrettyPrint");

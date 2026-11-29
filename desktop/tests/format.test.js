@@ -42,3 +42,19 @@ test("formatted copy is escaped and RTF preserves whitespace and Unicode", () =>
   assert(rtf.includes("\\u8592?"));
   assert(rtf.includes("\\{"));
 });
+
+test("handles leading decimals and indexed members without RegExp lookbehind", () => {
+  const source = "OUTPUT .5, row.12, .23, 1.75";
+  const { runs, warnings } = format(source);
+  assert.equal(warnings, 0);
+  assert.equal(runs.map(run => run.text).join(""), source);
+  assert.deepEqual(runs.filter(run => run.role === "number").map(run => run.text),
+    [".5", "12", ".23", "1.75"]);
+});
+
+test("handles a long unfinished block comment in AI mode without rescanning it", () => {
+  const source = "set a = 1\n" + "/* keep typing\n".repeat(6000);
+  const result = format(source, { set: "keyword" });
+  assert.equal(result.runs.at(-1).role, "comment");
+  assert.equal(result.runs.map(run => run.text).join(""), source);
+});

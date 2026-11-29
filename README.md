@@ -2,15 +2,15 @@
 
 ## Install
 
-Download the installer for your computer from the [latest release](https://github.com/james8464/Pseudocode-PrettyPrint/releases/latest).
+Choose your installer below. Each download comes from the [latest GitHub release](https://github.com/james8464/Pseudocode-PrettyPrint/releases/latest).
 
 | Computer | Installer | What to do |
 | --- | --- | --- |
-| Mac with Apple silicon, macOS 13 or later | `PseudocodePrettyPrint-macOS-arm64.dmg` | Open the disk image and drag **Pseudocode PrettyPrint** to **Applications**. |
-| Mac with an Intel processor, macOS 13 or later | `PseudocodePrettyPrint-macOS-x86_64.dmg` | Open the disk image and drag **Pseudocode PrettyPrint** to **Applications**. |
-| Windows 10 or 11, 64-bit | `PseudocodePrettyPrint-Windows-x64.exe` | Run the installer, then open **Pseudocode PrettyPrint** from the Start menu. |
+| Mac with Apple silicon, macOS 13 or later | [Download for Apple silicon](https://github.com/james8464/Pseudocode-PrettyPrint/releases/latest/download/PseudocodePrettyPrint-macOS-arm64.dmg) | Open the disk image and drag **Pseudocode PrettyPrint** to **Applications**. |
+| Mac with an Intel processor, macOS 13 or later | [Download for Intel](https://github.com/james8464/Pseudocode-PrettyPrint/releases/latest/download/PseudocodePrettyPrint-macOS-x86_64.dmg) | Open the disk image and drag **Pseudocode PrettyPrint** to **Applications**. |
+| Windows 10 or 11, 64-bit | [Download for Windows](https://github.com/james8464/Pseudocode-PrettyPrint/releases/latest/download/PseudocodePrettyPrint-Windows-x64.exe) | Run the installer, then open **Pseudocode PrettyPrint** from the Start menu. |
 
-The installers are unsigned, so your system may show a warning. For macOS, see [Apple’s instructions for opening apps safely](https://support.apple.com/en-us/102445).
+Replacing an older Mac version? Quit it before dragging the new version to **Applications**. macOS may show a warning because the app isn’t notarised. See [Apple’s instructions for opening apps safely](https://support.apple.com/en-us/102445). The Windows installer is unsigned.
 
 ## Use the app
 
