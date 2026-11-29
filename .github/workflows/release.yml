@@ -40,6 +40,25 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Check Apple release credentials
+        if: runner.os == 'macOS'
+        env:
+          MACOS_SIGNING_READY: >-
+            ${{ secrets.APPLE_CERTIFICATE != '' &&
+                secrets.APPLE_CERTIFICATE_PASSWORD != '' &&
+                secrets.APPLE_ID != '' &&
+                secrets.APPLE_PASSWORD != '' &&
+                secrets.APPLE_TEAM_ID != '' }}
+        run: |
+          if [ "$MACOS_SIGNING_READY" = true ]; then
+            echo "Mac release signing credentials are configured."
+          elif [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "::error::Mac release credentials are missing. See packaging/macos-signing.md."
+            exit 1
+          else
+            echo "Mac release signing credentials are missing. This is a test build."
+          fi
+
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -59,8 +78,18 @@ jobs:
       - name: Test desktop commands
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
-      - name: Bundle desktop app
+      - name: Bundle test build or Windows installer
+        if: runner.os != 'macOS' || github.ref_type != 'tag'
+        env:
+          APPLE_SIGNING_IDENTITY: "-"
         run: npx --yes @tauri-apps/cli@2 build --bundles ${{ matrix.bundle }}
+
+      - name: Sign the macOS app and disk image
+        if: runner.os == 'macOS' && github.ref_type == 'tag'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: npx --yes @tauri-apps/cli@2 build --bundles dmg
 
       - name: Stage installer
         shell: pwsh
@@ -71,8 +100,25 @@ jobs:
           if (!$installer) { throw 'Installer was not produced.' }
           Copy-Item $installer.FullName "PseudocodePrettyPrint-${{ matrix.label }}.${{ matrix.extension }}"
 
+      - name: Notarize and staple the macOS disk image
+        if: runner.os == 'macOS' && github.ref_type == 'tag'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          installer="PseudocodePrettyPrint-${{ matrix.label }}.dmg"
+          xcrun notarytool submit "$installer" --wait \
+            --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID"
+          xcrun stapler staple "$installer"
+
       - name: Verify installed app and icon
+        if: runner.os != 'macOS' || github.ref_type != 'tag'
         run: python tests/verify_installer.py PseudocodePrettyPrint-${{ matrix.label }}.${{ matrix.extension }}
+
+      - name: Verify macOS installer and Gatekeeper acceptance
+        if: runner.os == 'macOS' && github.ref_type == 'tag'
+        run: python tests/verify_installer.py --require-notarization PseudocodePrettyPrint-${{ matrix.label }}.dmg
 
       - uses: actions/upload-artifact@v4
         with:

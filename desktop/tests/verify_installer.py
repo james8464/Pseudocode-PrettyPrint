@@ -1,5 +1,6 @@
 """Smoke-test the packaged desktop app before publishing its installer."""
 
+import argparse
 import ctypes
 import os
 import plistlib
@@ -9,7 +10,30 @@ import tempfile
 from pathlib import Path
 
 
-def verify_macos(installer: Path) -> None:
+def verify_distribution_signature(path: Path) -> None:
+    signed = subprocess.run(
+        ["codesign", "--display", "--verbose=4", str(path)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    if not any(
+        line.startswith("Authority=Developer ID Application:")
+        for line in signed.stderr.splitlines()
+    ):
+        raise SystemExit(f"Missing Developer ID Application signature on {path.name}.")
+
+
+def verify_macos(installer: Path, *, require_notarization: bool) -> None:
+    if require_notarization:
+        verify_distribution_signature(installer)
+        subprocess.run(["xcrun", "stapler", "validate", str(installer)], check=True)
+        subprocess.run(
+            ["spctl", "--assess", "--type", "open", "--verbose=2",
+             "--context", "context:primary-signature", str(installer)],
+            check=True,
+        )
+
     with tempfile.TemporaryDirectory() as directory:
         folder = Path(directory)
         mount = folder / "disk"
@@ -36,6 +60,13 @@ def verify_macos(installer: Path) -> None:
                 ["codesign", "--verify", "--deep", "--strict", str(app.parent)],
                 check=True,
             )
+            if require_notarization:
+                verify_distribution_signature(app.parent)
+                subprocess.run(
+                    ["spctl", "--assess", "--type", "execute", "--verbose=2",
+                     str(app.parent)],
+                    check=True,
+                )
             verify_startup(app / "MacOS" / metadata["CFBundleExecutable"])
         finally:
             subprocess.run(["hdiutil", "detach", str(mount)], check=True)
@@ -71,10 +102,14 @@ def verify_startup(executable: Path) -> None:
 
 
 if __name__ == "__main__":
-    installer = Path(sys.argv[1]).resolve()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("installer", type=Path)
+    parser.add_argument("--require-notarization", action="store_true")
+    options = parser.parse_args()
+    installer = options.installer.resolve()
     if sys.platform == "darwin":
-        verify_macos(installer)
-    elif sys.platform == "win32":
+        verify_macos(installer, require_notarization=options.require_notarization)
+    elif sys.platform == "win32" and not options.require_notarization:
         verify_windows(installer)
     else:
-        raise SystemExit("Installer checks need macOS or Windows.")
+        parser.error("Notarization is available only for macOS installers.")
