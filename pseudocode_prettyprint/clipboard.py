@@ -22,7 +22,7 @@ def copy_formatted(window: Misc, source: str, rtf: str) -> None:
 
 
 def _copy_macos(source: bytes, rtf: bytes) -> None:
-    # Use AppKit directly so both representations belong to the same item.
+    # use AppKit directly so both representations belong to the same item
     kit = C.CDLL("/System/Library/Frameworks/AppKit.framework/AppKit")
     objc = C.CDLL("/usr/lib/libobjc.A.dylib")
     pointer = C.c_void_p
@@ -74,7 +74,7 @@ def _copy_macos(source: bytes, rtf: bytes) -> None:
 
 
 def _copy_windows(window: int, source: str, rtf: str) -> None:
-    # Clipboard memory belongs to Windows only after SetClipboardData succeeds.
+    # clipboard memory belongs to Windows only after SetClipboardData succeeds
     libraries = C.windll  # type: ignore[attr-defined]
     user = libraries.user32
     kernel = libraries.kernel32

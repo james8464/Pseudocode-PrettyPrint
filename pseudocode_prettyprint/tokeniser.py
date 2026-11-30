@@ -58,10 +58,10 @@ class TokeniseResult:
     warnings: tuple[LexWarning, ...]
 
 
-# Tokenisation order matters: comments and strings must be consumed whole
+# tokenisation order matters: comments and strings must be consumed whole
 # before operators can see their punctuation.  Double-quoted strings may not
 # cross a line boundary; allowing that makes a single missing quote silently
-# swallow the rest of the file.
+# swallow the rest of the file
 TOKEN_RE = re.compile(
     r"""
       (?P<comment>//[^\n]*)
@@ -92,7 +92,7 @@ def tokenise(text: str, *, max_warnings: int = _DEFAULT_MAX_WARNINGS) -> Tokenis
         TokeniseError: if a double-quoted string is not terminated on its line.
     """
 
-    # Normalise line endings so that a lone CR cannot reach the RTF escaper.
+    # normalise line endings so that a lone CR cannot reach the RTF escaper
     text = text.replace("\r\n", "\n").replace("\r", "\n")
 
     tokens: list[Token] = []

@@ -26,8 +26,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pseudocode-prettyprint",
         description=(
-            "Convert Cambridge-style pseudocode to RTF with syntax "
-            "highlighting."
+            "Convert Cambridge-style pseudocode to RTF with syntax highlighting."
         ),
     )
     parser.add_argument(
@@ -69,7 +68,7 @@ def _reconfigure_stdin() -> None:
     """Decode piped stdin as UTF-8 where the stream supports it."""
     reconfigure = getattr(sys.stdin, "reconfigure", None)
     if reconfigure is None:
-        # StringIO and some test doubles do not support reconfigure().
+        # stringIO and some test doubles do not support reconfigure()
         return
     with contextlib.suppress(AttributeError, OSError, ValueError):
         reconfigure(encoding="utf-8")
@@ -85,8 +84,8 @@ def _resolve_output(args: argparse.Namespace) -> tuple[Path | None, Path | None]
         if output.is_dir():
             return None, output
         return output, None
-    # A non-existing path without a suffix is treated as a directory;
-    # `foo/` and `foo` both become Path("foo").
+    # a non-existing path without a suffix is treated as a directory
+    # `foo/` and `foo` both become Path("foo")
     if output.suffix == "":
         return None, output
     return output, None
@@ -119,9 +118,7 @@ def _process_once(
     output_file, output_dir = _resolve_output(args)
     try:
         if output_file is not None:
-            destination = (
-                output_file if args.force else unique_file_path(output_file)
-            )
+            destination = output_file if args.force else unique_file_path(output_file)
         else:
             destination = choose_output_path(
                 output_dir or Path.cwd() / "outputs",

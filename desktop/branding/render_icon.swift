@@ -1,4 +1,4 @@
-// Portable fallback for older macOS versions and Windows.
+// portable fallback for older macOS versions and Windows
 import AppKit
 
 let canvas = 1024

@@ -69,16 +69,19 @@ def read_input(*, interactive: bool | None = None) -> InputResult:
         except KeyboardInterrupt:
             return InputResult(InputOutcome.QUIT)
 
-        stripped = line.strip()
-        if stripped.upper() == "QUIT":
+        command = line.strip().upper()
+        if command == "QUIT":
             return InputResult(InputOutcome.QUIT)
-        if stripped.upper() in {"END", ":END"}:
-            break
-        lines.append(line)
 
-    if not lines:
-        return InputResult(InputOutcome.EMPTY)
-    return InputResult(InputOutcome.TEXT, "\n".join(lines) + "\n")
+        # finish the current block as soon as we see the terminator
+        if command in {"END", ":END"}:
+            if not lines:
+                return InputResult(InputOutcome.EMPTY)
+
+            text = "\n".join(lines) + "\n"
+            return InputResult(InputOutcome.TEXT, text)
+
+        lines.append(line)
 
 
 def read_file(path: Path) -> str:
@@ -112,7 +115,7 @@ def choose_output_path(
         return output_dir / _output_name(counter)
 
     number = max(1, counter)
-    # Limit attempts to avoid infinite loops
+    # limit attempts to avoid infinite loops
     max_attempts = 1000
     for _attempt in range(max_attempts):
         candidate = output_dir / _output_name(number)
@@ -130,7 +133,7 @@ def unique_file_path(path: Path) -> Path:
     if not os.path.lexists(path):
         return path
 
-    for number in range(2, 1000):  # Reasonable limit to prevent infinite loops
+    for number in range(2, 1000):  # reasonable limit to prevent infinite loops
         candidate = path.with_name(f"{path.stem}_{number}{path.suffix}")
         if not os.path.lexists(candidate):
             return candidate
@@ -147,6 +150,7 @@ def write_document(
     overwrite: bool = True,
 ) -> None:
     """Atomically write an RTF document to *path*."""
+
     def write(stream: TextIO) -> None:
         write_rtf(tokens, stream, highlighted=highlighted)
 
@@ -155,6 +159,7 @@ def write_document(
 
 def write_source(path: Path, text: str) -> None:
     """Atomically write UTF-8 pseudocode source to *path*."""
+
     def write(stream: TextIO) -> None:
         stream.write(text)
 
@@ -190,14 +195,14 @@ def _write_atomic(
             os.fsync(stream.fileno())
 
         # mkstemp creates files with 0600 permissions; give the final
-        # document normal user-readable permissions.
+        # document normal user-readable permissions
         os.chmod(temporary_path, 0o644)
         if overwrite:
             os.replace(temporary_path, path)
         elif os.name == "nt":
             os.rename(temporary_path, path)
         else:
-            # Publish the complete file atomically without replacing another writer.
+            # publish the complete file atomically without replacing another writer
             os.link(temporary_path, path)
             temporary_path.unlink()
     except BaseException:

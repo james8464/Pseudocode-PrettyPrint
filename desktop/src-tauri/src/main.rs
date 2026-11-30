@@ -7,6 +7,8 @@ use std::io::{Read, Write};
 use rfd::AsyncFileDialog;
 use serde::Serialize;
 
+const MAX_SOURCE_BYTES: u64 = 2_000_000;
+
 #[derive(Serialize)]
 struct SourceFile {
     name: String,
@@ -25,16 +27,22 @@ async fn open_source() -> Result<Option<SourceFile>, String> {
     };
 
     let name = file.file_name();
-    let reader = std::fs::File::open(file.path()).map_err(|_| "Could not open the file.")?;
+    let reader = std::fs::File::open(file.path())
+        .map_err(|_| "Could not open the file.")?;
+
+    // read one extra byte to distinguish a full buffer from an oversized file
     let mut data = Vec::new();
     reader
-        .take(2_000_001)
+        .take(MAX_SOURCE_BYTES + 1)
         .read_to_end(&mut data)
         .map_err(|_| "Could not read the file.")?;
-    if data.len() > 2_000_000 {
+    if data.len() as u64 > MAX_SOURCE_BYTES {
         return Err("Choose a file smaller than 2 MB.".into());
     }
-    let data = data.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&data);
+    // tolerate a UTF-8 byte order mark from older text editors
+    let data = data
+        .strip_prefix(&[0xef, 0xbb, 0xbf])
+        .unwrap_or(&data);
     let text = std::str::from_utf8(data)
         .map_err(|_| "The file is not valid UTF-8.")?
         .to_owned();
@@ -58,13 +66,20 @@ async fn save_file(name: String, text: String, rich: bool) -> Result<Option<Stri
         return Ok(None);
     };
     let path = file.path();
-    let directory = path.parent().ok_or("Could not access the selected folder.")?;
+    let directory = path
+        .parent()
+        .ok_or("Could not access the selected folder.")?;
+
+    // stage beside the destination so publishing stays on the same filesystem
     let mut temp = tempfile::NamedTempFile::new_in(directory)
         .map_err(|_| "Could not write to the selected folder.")?;
     temp.write_all(text.as_bytes())
         .map_err(|_| "Could not write the file.")?;
-    temp.as_file().sync_all().map_err(|_| "Could not save the file.")?;
-    temp.persist(path).map_err(|_| "Could not save the file.")?;
+    temp.as_file()
+        .sync_all()
+        .map_err(|_| "Could not save the file.")?;
+    temp.persist(path)
+        .map_err(|_| "Could not save the file.")?;
     Ok(Some(file.file_name()))
 }
 
@@ -87,7 +102,7 @@ fn set_application_icon() {
         let app = NSApplication::sharedApplication(main_thread);
         let data = NSData::with_bytes(include_bytes!("../icons/icon.png"));
         if let Some(icon) = NSImage::initWithData(NSImage::alloc(), &data) {
-            // AppKit requires the application icon to be set on the main thread.
+            // the main-thread marker also covers this AppKit call
             unsafe { app.setApplicationIconImage(Some(&icon)) };
         }
     }
@@ -113,6 +128,7 @@ fn main() {
             Ok(())
         })
         .on_page_load(move |webview, payload| {
+            // wait for formatted output before reporting a successful smoke test
             if verify_startup && payload.event() == tauri::webview::PageLoadEvent::Finished {
                 let _ = webview.eval(
                     "const smokeTimer = setInterval(() => {

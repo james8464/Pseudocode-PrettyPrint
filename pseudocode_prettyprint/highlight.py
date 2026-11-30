@@ -12,16 +12,18 @@ from dataclasses import dataclass
 from pseudocode_prettyprint.constants import Colour
 from pseudocode_prettyprint.tokeniser import Token, TokenKind, is_keyword
 
-# Identifiers introduced by these keywords are callable/type names.  This is
-# a small declaration-aware symbol table, not a capitalisation heuristic.
-_DECLARATION_KEYWORDS = frozenset({
-    "PROCEDURE",
-    "FUNCTION",
-    "TYPE",
-    "CLASS",
-    "NEW",
-    "INHERITS",
-})
+# identifiers introduced by these keywords are callable/type names.  This is
+# a small declaration-aware symbol table, not a capitalisation heuristic
+_DECLARATION_KEYWORDS = frozenset(
+    {
+        "PROCEDURE",
+        "FUNCTION",
+        "TYPE",
+        "CLASS",
+        "NEW",
+        "INHERITS",
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,8 +97,8 @@ def highlight_tokens(tokens: Sequence[Token]) -> tuple[HighlightedToken, ...]:
         bold = False
 
         if kind is TokenKind.WS:
-            # A dot cannot continue a member chain across whitespace, and
-            # CALL/IMPORT do not continue across a line break.
+            # a dot cannot continue a member chain across whitespace, and
+            # CALL/IMPORT do not continue across a line break
             after_dot = False
             if "\n" in text:
                 after_call_kw = False
@@ -126,9 +128,7 @@ def highlight_tokens(tokens: Sequence[Token]) -> tuple[HighlightedToken, ...]:
                 after_dot = after_call_kw = after_import = False
             else:
                 next_index = next_non_ws[index]
-                next_token = (
-                    tokens[next_index] if next_index is not None else None
-                )
+                next_token = tokens[next_index] if next_index is not None else None
                 looks_callable = (
                     after_call_kw
                     or text.casefold() in callables
@@ -142,9 +142,9 @@ def highlight_tokens(tokens: Sequence[Token]) -> tuple[HighlightedToken, ...]:
                 bold = looks_callable
                 after_dot = after_call_kw = after_import = False
         elif kind is TokenKind.NUMBER:
-            # A number immediately after an operator dot is an index
+            # a number immediately after an operator dot is an index
             # (array.0).  A leading-decimal literal (.5) is one number token
-            # and therefore never reaches this branch with after_dot set.
+            # and therefore never reaches this branch with after_dot set
             colour = Colour.INDEX if after_dot else Colour.BLACK
             after_dot = after_call_kw = after_import = False
         elif kind is TokenKind.OP and text == ".":
@@ -153,7 +153,7 @@ def highlight_tokens(tokens: Sequence[Token]) -> tuple[HighlightedToken, ...]:
             after_call_kw = False
             after_import = False
         else:
-            # Operators, punctuation and anything unrecognised.
+            # operators, punctuation and anything unrecognised
             colour = Colour.BLACK
             after_dot = after_call_kw = after_import = False
 

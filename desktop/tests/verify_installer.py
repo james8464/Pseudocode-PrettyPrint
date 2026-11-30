@@ -29,8 +29,16 @@ def verify_macos(installer: Path, *, require_notarization: bool) -> None:
         verify_distribution_signature(installer)
         subprocess.run(["xcrun", "stapler", "validate", str(installer)], check=True)
         subprocess.run(
-            ["spctl", "--assess", "--type", "open", "--verbose=2",
-             "--context", "context:primary-signature", str(installer)],
+            [
+                "spctl",
+                "--assess",
+                "--type",
+                "open",
+                "--verbose=2",
+                "--context",
+                "context:primary-signature",
+                str(installer),
+            ],
             check=True,
         )
 
@@ -38,8 +46,15 @@ def verify_macos(installer: Path, *, require_notarization: bool) -> None:
         folder = Path(directory)
         mount = folder / "disk"
         subprocess.run(
-            ["hdiutil", "attach", "-readonly", "-nobrowse", "-mountpoint",
-             str(mount), str(installer)],
+            [
+                "hdiutil",
+                "attach",
+                "-readonly",
+                "-nobrowse",
+                "-mountpoint",
+                str(mount),
+                str(installer),
+            ],
             check=True,
         )
         try:
@@ -47,7 +62,9 @@ def verify_macos(installer: Path, *, require_notarization: bool) -> None:
             assert (mount / "Applications").readlink() == Path("/Applications")
             artwork = (
                 Path(__file__).resolve().parents[1]
-                / "src-tauri" / "installer" / "background.tiff"
+                / "src-tauri"
+                / "installer"
+                / "background.tiff"
             )
             assert (mount / ".background" / artwork.name).read_bytes() == (
                 artwork.read_bytes()
@@ -61,8 +78,14 @@ def verify_macos(installer: Path, *, require_notarization: bool) -> None:
             icon = metadata["CFBundleIconFile"]
             assert icon == "icon.icns", icon
             subprocess.run(
-                ["iconutil", "-c", "iconset", str(app / "Resources" / icon),
-                 "-o", str(folder / "AppIcon.iconset")],
+                [
+                    "iconutil",
+                    "-c",
+                    "iconset",
+                    str(app / "Resources" / icon),
+                    "-o",
+                    str(folder / "AppIcon.iconset"),
+                ],
                 check=True,
             )
             assert (folder / "AppIcon.iconset" / "icon_512x512@2x.png").is_file()
@@ -74,8 +97,14 @@ def verify_macos(installer: Path, *, require_notarization: bool) -> None:
             if require_notarization:
                 verify_distribution_signature(app.parent)
                 subprocess.run(
-                    ["spctl", "--assess", "--type", "execute", "--verbose=2",
-                     str(app.parent)],
+                    [
+                        "spctl",
+                        "--assess",
+                        "--type",
+                        "execute",
+                        "--verbose=2",
+                        str(app.parent),
+                    ],
                     check=True,
                 )
             verify_startup(app / "MacOS" / metadata["CFBundleExecutable"])
@@ -92,14 +121,18 @@ def verify_windows(installer: Path) -> None:
             timeout=180,
         )
         executables = [
-            file for file in installed.glob("*.exe")
+            file
+            for file in installed.glob("*.exe")
             if not file.name.lower().startswith("uninstall")
         ]
         assert len(executables) == 1, executables
         executable = executables[0]
         read_icons = ctypes.windll.shell32.ExtractIconExW
         read_icons.argtypes = (
-            ctypes.c_wchar_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p,
+            ctypes.c_wchar_p,
+            ctypes.c_int,
+            ctypes.c_void_p,
+            ctypes.c_void_p,
             ctypes.c_uint,
         )
         read_icons.restype = ctypes.c_uint

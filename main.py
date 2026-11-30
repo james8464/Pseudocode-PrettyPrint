@@ -22,7 +22,7 @@ if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except BrokenPipeError:
-        # stdout was closed early (for example, piped into `head`).
+        # stdout was closed early (for example, piped into `head`)
         with contextlib.suppress(OSError):
             sys.stdout.close()
         raise SystemExit(1) from None

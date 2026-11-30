@@ -11,15 +11,13 @@ from pseudocode_prettyprint.constants import COLOURS, Colour
 from pseudocode_prettyprint.highlight import HighlightedToken, highlight_tokens
 from pseudocode_prettyprint.tokeniser import Token
 
-# RTF colours are 1-indexed; colour 0 is "auto".
-_CF: dict[Colour, int] = {
-    colour: index + 1 for index, colour in enumerate(COLOURS)
-}
+# RTF colours are 1-indexed; colour 0 is "auto"
+_CF: dict[Colour, int] = {colour: index + 1 for index, colour in enumerate(COLOURS)}
 
 _RTF_FOOTER = "}\n"
 
-# Characters that need escaping, or that cannot be written literally in RTF:
-# backslash, braces, C0 controls, DEL, and every non-ASCII character.
+# characters that need escaping, or that cannot be written literally in RTF
+# backslash, braces, C0 controls, DEL, and every non-ASCII character
 _RTF_SPECIAL_RE = re.compile(r"[\\{}\x00-\x1f\x7f-\U0010ffff]")
 
 
@@ -32,7 +30,7 @@ def _unicode_escape(character: str) -> str:
     """Encode one character as one or two RTF \\uN? escapes."""
     codepoint = ord(character)
 
-    # A lone surrogate is not a scalar value and cannot be represented.
+    # a lone surrogate is not a scalar value and cannot be represented
     if 0xD800 <= codepoint <= 0xDFFF:
         codepoint = 0xFFFD
 
@@ -40,10 +38,7 @@ def _unicode_escape(character: str) -> str:
         codepoint -= 0x10000
         high = 0xD800 | (codepoint >> 10)
         low = 0xDC00 | (codepoint & 0x3FF)
-        return (
-            f"\\u{_signed16(high)}?"
-            f"\\u{_signed16(low)}?"
-        )
+        return f"\\u{_signed16(high)}?\\u{_signed16(low)}?"
 
     return f"\\u{_signed16(codepoint)}?"
 
@@ -60,16 +55,16 @@ def _escape_character(character: str) -> str:
         return "\\line\n"
     if character == "\t":
         # \tab is a tab stop; \u9? would be a literal U+0009 character and
-        # does not reproduce indentation reliably.
+        # does not reproduce indentation reliably
         return "\\tab "
     if character == "\r":
-        # Tokenise() normalises CRLF and CR to LF, so this is only a fallback.
+        # tokenise() normalises CRLF and CR to LF, so this is only a fallback
         return "\\line\n"
     if character in "\f\v":
         return " "
     if ord(character) < 0x20 or ord(character) == 0x7F:
-        # Other control characters have no useful RTF representation; drop
-        # them rather than emitting an invalid \uN escape.
+        # other control characters have no useful RTF representation; drop
+        # them rather than emitting an invalid \uN escape
         return ""
     return _unicode_escape(character)
 
@@ -82,7 +77,7 @@ def rtf_escape(text: str) -> str:
     parts: list[str] = []
     last = 0
     for match in _RTF_SPECIAL_RE.finditer(text):
-        parts.append(text[last:match.start()])
+        parts.append(text[last : match.start()])
         parts.append(_escape_character(text[match.start()]))
         last = match.end()
     parts.append(text[last:])
@@ -139,8 +134,8 @@ class _RtfRenderer:
             self._set_bold(stream, item.bold)
             stream.write(rtf_escape(item.text))
             if item.bold:
-                # Reset immediately so the following token starts from a
-                # known weight, matching the historical output exactly.
+                # reset immediately so the following token starts from a
+                # known weight, matching the historical output exactly
                 self._set_bold(stream, False)
 
         self._set_bold(stream, False)

@@ -202,14 +202,12 @@ class PseudocodeApp:
         else:
             self._schedule_preview()
 
-    # ------------------------------------------------------------------
-    # Construction
-    # ------------------------------------------------------------------
+    # construction
 
     def _choose_fonts(self) -> None:
         available = set(tkfont.families(self.root))
-        family = ""
-        for candidate in (
+        # try native monospace families before falling back to Tk
+        preferred_fonts = (
             "SF Mono",
             "Menlo",
             "Consolas",
@@ -217,19 +215,18 @@ class PseudocodeApp:
             "DejaVu Sans Mono",
             "Liberation Mono",
             "Courier New",
-        ):
-            if candidate in available:
-                family = candidate
-                break
-        if not family:
+        )
+        family = next(
+            (name for name in preferred_fonts if name in available),
+            None,
+        )
+        if family is None:
             family = str(tkfont.nametofont("TkFixedFont").actual("family"))
 
         self._ui_family = str(tkfont.nametofont("TkDefaultFont").actual("family"))
 
         size = self.settings.font_size
-        self.editor_font = tkfont.Font(
-            root=self.root, family=family, size=size
-        )
+        self.editor_font = tkfont.Font(root=self.root, family=family, size=size)
         self.bold_font = tkfont.Font(
             root=self.root, family=family, size=size, weight="bold"
         )
@@ -540,9 +537,7 @@ class PseudocodeApp:
             text.configure(state="disabled", takefocus=True)
 
         scrollbar = ttk.Scrollbar(frame, orient="vertical", command=text.yview)
-        horizontal = ttk.Scrollbar(
-            frame, orient="horizontal", command=text.xview
-        )
+        horizontal = ttk.Scrollbar(frame, orient="horizontal", command=text.xview)
         text.configure(
             yscrollcommand=scrollbar.set,
             xscrollcommand=horizontal.set,
@@ -561,9 +556,7 @@ class PseudocodeApp:
 
         return frame, text
 
-    # ------------------------------------------------------------------
-    # Appearance
-    # ------------------------------------------------------------------
+    # appearance
 
     def _apply_theme(self) -> None:
         palette = self.palette
@@ -692,10 +685,13 @@ class PseudocodeApp:
         if sys.platform == "win32":
             import winreg
 
-            with contextlib.suppress(OSError), winreg.OpenKey(
-                winreg.HKEY_CURRENT_USER,
-                r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
-            ) as key:
+            with (
+                contextlib.suppress(OSError),
+                winreg.OpenKey(
+                    winreg.HKEY_CURRENT_USER,
+                    r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                ) as key,
+            ):
                 value, _ = winreg.QueryValueEx(key, "AppsUseLightTheme")
                 return "light" if value else "dark"
         return "light"
@@ -729,9 +725,7 @@ class PseudocodeApp:
 
     def _toggle_wrap(self) -> None:
         self.settings.wrap = bool(self._wrap_var.get())
-        wrap: Literal["word", "none"] = (
-            "word" if self.settings.wrap else "none"
-        )
+        wrap: Literal["word", "none"] = "word" if self.settings.wrap else "none"
         self.editor.configure(wrap=wrap)
         self.preview.configure(wrap=wrap)
         for horizontal in (
@@ -746,9 +740,7 @@ class PseudocodeApp:
                 horizontal.grid()
         self._persist_settings()
 
-    # ------------------------------------------------------------------
-    # Shortcuts and editor behaviour
-    # ------------------------------------------------------------------
+    # shortcuts and editor behaviour
 
     def _bind(self, sequence: str, callback: Any) -> None:
         def handler(_event: object) -> str:
@@ -822,9 +814,7 @@ class PseudocodeApp:
         self.editor.see("insert")
         return "break"
 
-    # ------------------------------------------------------------------
-    # Document state
-    # ------------------------------------------------------------------
+    # document state
 
     def _on_modified(self, _event: object = None) -> None:
         if not self.editor.edit_modified():
@@ -946,9 +936,7 @@ class PseudocodeApp:
             with contextlib.suppress(tk.TclError):
                 self.root.attributes("-modified", self._dirty)
 
-    # ------------------------------------------------------------------
-    # Status bar
-    # ------------------------------------------------------------------
+    # status bar
 
     def _set_status(self, message: str, *, error: bool = False) -> None:
         self.status_label.configure(
@@ -956,9 +944,7 @@ class PseudocodeApp:
             fg=self.palette.error if error else self.palette.muted,
         )
 
-    # ------------------------------------------------------------------
-    # Files
-    # ------------------------------------------------------------------
+    # files
 
     def open_file(self) -> None:
         directory = self.settings.last_directory or str(Path.home())
@@ -1194,7 +1180,10 @@ class PseudocodeApp:
             justify="left",
         ).grid(row=3, column=0, columnspan=2, sticky="w", pady=(10, 4))
         ttk.Label(
-            fields, textvariable=message, foreground=self.palette.error, wraplength=340,
+            fields,
+            textvariable=message,
+            foreground=self.palette.error,
+            wraplength=340,
         ).grid(row=4, column=0, columnspan=2, sticky="w")
 
         def close() -> None:
@@ -1216,6 +1205,7 @@ class PseudocodeApp:
         actions = ttk.Frame(fields)
         actions.grid(row=5, column=0, columnspan=2, sticky="e", pady=(12, 0))
         if source == self._ai_source:
+
             def reset() -> None:
                 close()
                 self._ai_source = None
@@ -1249,7 +1239,7 @@ class PseudocodeApp:
             try:
                 result.put(classify(provider, model, key, source))
             except ClassificationError as error:
-                # Exception tracebacks can hold the request arguments.
+                # exception tracebacks can hold the request arguments
                 result.put(ClassificationError(str(error)))
 
         Thread(target=request, daemon=True).start()
@@ -1323,9 +1313,7 @@ class PseudocodeApp:
             entry for entry in self.settings.recent_files if Path(entry).is_file()
         ]
         if not existing:
-            self._recent_menu.add_command(
-                label="No recent files", state="disabled"
-            )
+            self._recent_menu.add_command(label="No recent files", state="disabled")
             return
         for entry in existing:
             self._recent_menu.add_command(
@@ -1344,15 +1332,10 @@ class PseudocodeApp:
         self._update_recent_menu()
         self._set_status("Recent files cleared.")
 
-    # ------------------------------------------------------------------
-    # Find
-    # ------------------------------------------------------------------
+    # find
 
     def _open_find(self) -> None:
-        if (
-            self._find_window is not None
-            and self._find_window.winfo_exists()
-        ):
+        if self._find_window is not None and self._find_window.winfo_exists():
             self._find_window.lift()
             if self._find_entry is not None:
                 self._find_entry.focus_set()
@@ -1392,13 +1375,9 @@ class PseudocodeApp:
         entry.insert(0, self._last_search)
         entry.select_range(0, "end")
 
-        find_button = self._make_button(
-            frame, "Find Next", self._find_next, "primary"
-        )
+        find_button = self._make_button(frame, "Find Next", self._find_next, "primary")
         find_button.grid(row=2, column=0, sticky="w", pady=(10, 0))
-        close_button = self._make_button(
-            frame, "Close", self._close_find, "secondary"
-        )
+        close_button = self._make_button(frame, "Close", self._close_find, "secondary")
         close_button.grid(row=2, column=1, sticky="e", pady=(10, 0))
 
         entry.bind("<Return>", lambda _event: self._find_next())
@@ -1426,13 +1405,9 @@ class PseudocodeApp:
         self._last_search = needle
         self.editor.tag_remove("find", "1.0", "end")
         start = self.editor.index("insert")
-        found = self.editor.search(
-            needle, start, stopindex="end", nocase=True
-        )
+        found = self.editor.search(needle, start, stopindex="end", nocase=True)
         if not found:
-            found = self.editor.search(
-                needle, "1.0", stopindex="end", nocase=True
-            )
+            found = self.editor.search(needle, "1.0", stopindex="end", nocase=True)
         if not found:
             self._set_status(f"No match for {needle!r}.", error=True)
             return
@@ -1443,9 +1418,7 @@ class PseudocodeApp:
         self.editor.focus_set()
         self._set_status(f"Found {needle!r}.")
 
-    # ------------------------------------------------------------------
-    # Help
-    # ------------------------------------------------------------------
+    # help
 
     def _show_syntax_guide(self) -> None:
         palette = self.palette
@@ -1476,9 +1449,7 @@ class PseudocodeApp:
             "parenthesis.\n\n"
             "Members after a dot are blue; numeric indices after a dot are "
             "dark blue; comments are grey; strings are red.\n\n"
-            "Keywords and built-ins\n\n"
-            + ", ".join(sorted(KEYWORDS))
-            + "\n\nInput\n\n"
+            "Keywords and built-ins\n\n" + ", ".join(sorted(KEYWORDS)) + "\n\nInput\n\n"
             "Tabs are supported. Strings use double quotes (straight or "
             "curly) and cannot span a line. Comments start with //.\n\n"
             "Export\n\n"
@@ -1518,9 +1489,7 @@ class PseudocodeApp:
             parent=self.root,
         )
 
-    # ------------------------------------------------------------------
-    # Persistence and shutdown
-    # ------------------------------------------------------------------
+    # persistence and shutdown
 
     def _restore_geometry(self) -> None:
         geometry = self.settings.geometry
@@ -1585,13 +1554,11 @@ def main(argv: list[str] | None = None) -> int:
         root = tk.Tk()
     except tk.TclError as error:
         print(
-            "Error: could not start the desktop interface: "
-            f"{error}",
+            f"Error: could not start the desktop interface: {error}",
             file=sys.stderr,
         )
         print(
-            "Use the command-line interface instead: "
-            "pseudocode-prettyprint --help",
+            "Use the command-line interface instead: pseudocode-prettyprint --help",
             file=sys.stderr,
         )
         return 1

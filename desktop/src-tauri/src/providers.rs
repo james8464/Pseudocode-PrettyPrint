@@ -29,6 +29,7 @@ pub async fn classify(
         _ => return Err("Choose a supported provider.".into()),
     };
     let anthropic = provider == "Anthropic";
+    // keep the api key and submitted code on the selected provider
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(45))
@@ -68,8 +69,13 @@ pub async fn classify(
         });
     }
 
+    // enforce the response limit even when the server omits content length
     let mut data = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|_| "Could not read the response.")? {
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| "Could not read the response.")?
+    {
         if data.len() + chunk.len() > 262_144 {
             return Err("The provider’s response was too large.".into());
         }
@@ -101,12 +107,15 @@ fn parse_classes(message: &str) -> Result<BTreeMap<String, String>, serde_json::
         .and_then(|fenced| fenced.strip_suffix("```"))
         .map(|fenced| fenced.strip_prefix("json").unwrap_or(fenced).trim())
         .unwrap_or(message);
+    // accept roles from the app palette and leave everything else unstyled
     let mapping: BTreeMap<String, Value> = serde_json::from_str(message)?;
     Ok(mapping
         .into_iter()
         .filter_map(|(word, role)| {
             let role = role.as_str()?;
-            if word.chars().count() <= 128 && matches!(role, "keyword" | "callable" | "member" | "plain") {
+            if word.chars().count() <= 128
+                && matches!(role, "keyword" | "callable" | "member" | "plain")
+            {
                 Some((word, role.to_owned()))
             } else {
                 None

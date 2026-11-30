@@ -43,11 +43,12 @@ function indexLines(text) {
   if (text === indexedSource) return;
   indexedSource = text;
   lineStarts = [0];
-  for (let after = 0;;) {
-    const newline = text.indexOf("\n", after);
-    if (newline === -1) break;
-    after = newline + 1;
-    lineStarts.push(after);
+  // keep the index for cursor movements that don't change the document
+  let newline = text.indexOf("\n");
+  while (newline !== -1) {
+    const start = newline + 1;
+    lineStarts.push(start);
+    newline = text.indexOf("\n", start);
   }
 }
 

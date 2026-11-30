@@ -77,7 +77,7 @@ def _coerce_settings(raw: Any) -> Settings:
     if not isinstance(raw, dict):
         return defaults
 
-    # Deep validation with type checking for each field
+    # deep validation with type checking for each field
     validated_theme = _as_text(raw.get("theme"), defaults.theme)
     if validated_theme not in {"light", "dark", "system"}:
         validated_theme = defaults.theme
@@ -91,19 +91,21 @@ def _coerce_settings(raw: Any) -> Settings:
     recent_raw = raw.get("recent_files")
     if isinstance(recent_raw, list):
         for entry in recent_raw:
-            if isinstance(entry, str) and entry.strip() and (
-                entry not in validated_recent_files
+            if (
+                isinstance(entry, str)
+                and entry.strip()
+                and (entry not in validated_recent_files)
             ):
                 validated_recent_files.append(entry)
     del validated_recent_files[_MAX_RECENT_FILES:]
 
-    # Additional validation for geometry field (should be a string
+    # additional validation for geometry field (should be a string
     # representing window geometry)
     validated_geometry = _as_text(raw.get("geometry"), defaults.geometry)
-    if len(validated_geometry) > 1000:  # Reasonable limit for geometry data
+    if len(validated_geometry) > 1000:  # reasonable limit for geometry data
         validated_geometry = defaults.geometry
 
-    # Validate last_directory as a non-empty path string or
+    # validate last_directory as a non-empty path string or
     # empty string
     validated_last_directory = _as_text(
         raw.get("last_directory"), defaults.last_directory
@@ -148,9 +150,7 @@ def save_settings(settings: Settings, path: Path | None = None) -> None:
     )
     temporary_path = Path(temporary_name)
     try:
-        with os.fdopen(
-            file_descriptor, "w", encoding="utf-8", newline="\n"
-        ) as stream:
+        with os.fdopen(file_descriptor, "w", encoding="utf-8", newline="\n") as stream:
             stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())
