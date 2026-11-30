@@ -21,6 +21,7 @@
         <span class="tool-divider" aria-hidden="true"></span>
         <button id="ai" type="button">AI Highlighting…</button>
         <button id="export" type="button">Export RTF…</button>
+        <button id="copy-selection" type="button" disabled>Copy Selection</button>
         <button id="copy" class="primary" type="button">Copy Formatted</button>
       </div>
     </header>
@@ -58,6 +59,7 @@
       <div class="status" role="status" id="status">Ready</div>
       <div class="view-options">
         <a id="offline-download" href="./PrettyPrint.html" download hidden>Download offline</a>
+        <label>Output palette <select id="output-palette"><option value="colour">Colour</option><option value="print">High-contrast print</option></select></label>
         <label class="wrap"><input id="wrap" type="checkbox"> Wrap lines</label>
         <span id="position" aria-label="Cursor position">Ln 1, Col 1</span>
       </div>
@@ -92,6 +94,8 @@
       <textarea id="rules-text" rows="6" spellcheck="false"></textarea>
       <p id="rules-error" role="alert" hidden></p>
       <div class="dialog-actions">
+        <button id="import-rules" type="button">Import…</button>
+        <button id="export-rules" type="button">Export…</button>
         <button id="delete-rules" class="quiet" type="button" hidden>Delete</button>
         <button id="cancel-rules" type="button">Cancel</button>
         <button class="primary" type="submit">Save rules</button>
@@ -106,6 +110,7 @@
       <button id="restore-draft" class="primary" type="button" autofocus>Restore</button>
     </div>
   </dialog>
+  <input type="file" id="rule-picker" hidden accept=".json,application/json">
   <input type="file" id="file-picker" hidden accept=".txt,.pseudo,.pseudocode,.psc,text/plain">
 </body>
 </html>

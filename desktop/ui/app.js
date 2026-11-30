@@ -1,5 +1,5 @@
-import { example, format, toHtml, toRtf } from "./format.js";
-import { cleanRules, dialects, isDialect, parseRules, readableRules } from "./dialects.js";
+import { example, format, sliceRuns, toHtml, toRtf } from "./format.js";
+import { cleanRules, decodeRuleFile, dialects, isDialect, parseRules, readableRules } from "./dialects.js";
 import { discardDraft, isCurrentDraft, loadDraft, loadSettings, newLocalId, saveDraft, saveSettings, sourceLimit } from "./workspace.js";
 
 const get = id => document.getElementById(id);
@@ -146,6 +146,7 @@ function refresh() {
   previewLines.scrollTop = preview.scrollTop;
   get("empty").hidden = !empty;
   get("copy").disabled = !rendered;
+  updateSelectionCopy();
   get("export").disabled = !rendered;
   get("clear").disabled = !text;
   get("ai").disabled = empty || aiPending || text.length > 12_000;
@@ -272,7 +273,7 @@ function download(text, name, type) {
 async function save(rich) {
   if (rich && source.value !== renderedSource) refresh();
   if (rich && !rendered) return;
-  const text = rich ? toRtf(rendered.runs) : source.value;
+  const text = rich ? toRtf(rendered.runs, get("output-palette").value) : source.value;
   const base = sourceName?.replace(/\.[^.]+$/, "") || "Pseudocode";
   const suggested = rich ? `${base}.rtf` : (sourceName || "Pseudocode.txt");
   try {
@@ -318,11 +319,25 @@ function copyInBrowser(text, html) {
 }
 
 get("export").addEventListener("click", () => save(true));
-get("copy").addEventListener("click", async () => {
+function updateSelectionCopy() {
+  get("copy-selection").disabled = !rendered || source.selectionStart === source.selectionEnd;
+}
+
+source.addEventListener("selectionchange", updateSelectionCopy);
+source.addEventListener("select", updateSelectionCopy);
+
+get("copy").addEventListener("click", () => copyFormatted(false));
+get("copy-selection").addEventListener("click", () => copyFormatted(true));
+
+async function copyFormatted(selectionOnly) {
   if (source.value !== renderedSource) refresh();
   if (!rendered) return;
-  const text = source.value;
-  const html = toHtml(rendered.runs);
+  const start = source.selectionStart;
+  const end = source.selectionEnd;
+  if (selectionOnly && start === end) return;
+  const text = selectionOnly ? source.value.slice(start, end) : source.value;
+  const runs = selectionOnly ? sliceRuns(rendered.runs, start, end) : rendered.runs;
+  const html = toHtml(runs, get("output-palette").value);
   try {
     if (invoke) await invoke("copy_formatted", { text, html });
     else if (!copyInBrowser(text, html)) {
@@ -343,7 +358,7 @@ get("copy").addEventListener("click", async () => {
   } catch (error) {
     status(`Couldn’t copy formatted text. ${error.message ?? error}`, true);
   }
-});
+}
 
 get("ai").addEventListener("click", () => {
   if (!invoke) return;
@@ -460,6 +475,50 @@ function openRules(fromAi) {
 get("rules").addEventListener("click", () => openRules(false));
 get("save-ai-rules").addEventListener("click", () => openRules(true));
 get("cancel-rules").addEventListener("click", () => rulesDialog.close());
+const rulePicker = get("rule-picker");
+get("import-rules").addEventListener("click", () => rulePicker.click());
+
+rulePicker.addEventListener("change", async () => {
+  const file = rulePicker.files[0];
+  rulePicker.value = "";
+  if (!file) return;
+  const errorLabel = get("rules-error");
+  try {
+    if (file.size > 300_000) throw new Error("This rule file is too large.");
+    const profile = decodeRuleFile(await file.text());
+    if (!rulesDialog.open) return;
+    editingProfile = null;
+    get("rules-title").textContent = "Review imported rules";
+    get("rules-name").value = profile.name;
+    rulesBase.value = profile.base;
+    get("rules-text").value = readableRules(profile.rules);
+    get("delete-rules").hidden = true;
+    errorLabel.hidden = true;
+  } catch (error) {
+    errorLabel.textContent = error.message;
+    errorLabel.hidden = false;
+  }
+});
+
+get("export-rules").addEventListener("click", () => {
+  const errorLabel = get("rules-error");
+  try {
+    const name = get("rules-name").value.trim();
+    if (!name) throw new Error("Enter a name for these rules.");
+    const profile = {
+      version: 1,
+      name,
+      base: rulesBase.value,
+      rules: parseRules(get("rules-text").value),
+    };
+    download(JSON.stringify(profile, null, 2), "PrettyPrint-rules.json", "application/json");
+    errorLabel.hidden = true;
+  } catch (error) {
+    errorLabel.textContent = error.message;
+    errorLabel.hidden = false;
+  }
+});
+
 get("rules-form").addEventListener("submit", event => {
   event.preventDefault();
   const name = get("rules-name").value.trim();

@@ -145,3 +145,52 @@ test("formatted clipboard HTML pastes with color, indentation and Unicode", asyn
   assert.match(pasted, /<br/i);
   await context.close();
 });
+
+test("imports and exports rules and copies a grayscale excerpt", async () => {
+  const context = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
+  const page = await context.newPage();
+  await page.goto(url);
+  const profile = { version: 1, name: "Shared class", base: "general", rules: { RepeatUntil: "keyword" } };
+  await page.locator("#rules").click();
+  await page.locator("#rule-picker").setInputFiles({
+    name: "class.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(profile)),
+  });
+  await page.getByRole("heading", { name: "Review imported rules" }).waitFor();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.locator("#export-rules").click(),
+  ]);
+  assert.deepEqual(JSON.parse(await readFile(await download.path(), "utf8")), profile);
+  await page.getByRole("button", { name: "Save rules", exact: true }).click();
+  const source = page.locator("#source");
+  await source.fill("RepeatUntil ready");
+  await source.evaluate(element => element.setSelectionRange(0, 11));
+  await page.locator("#output-palette").selectOption("print");
+  await page.locator("#copy-selection").click();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "RepeatUntil");
+  const html = await page.evaluate(async () => {
+    const [item] = await navigator.clipboard.read();
+    return (await item.getType("text/html")).text();
+  });
+  assert.match(html, /#000000|rgb\(0, 0, 0\)/);
+  assert.match(html, /font-weight:\s*bold/);
+  await context.close();
+});
+
+test("measures large paste and edit preview latency", async () => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(url);
+  const source = page.locator("#source");
+  const text = 'IF ready THEN\n    OUTPUT "α ← 😀"\nENDIF\n'.repeat(2800);
+  const timings = [];
+  for (const value of [text, text + "OUTPUT 8"]) {
+    const start = performance.now();
+    await source.fill(value);
+    await page.waitForFunction(expected => document.querySelector("#preview").textContent.startsWith(expected) &&
+      document.querySelector("#preview").textContent.trimEnd().length === expected.trimEnd().length, value);
+    timings.push(Math.round(performance.now() - start));
+  }
+  console.info(`Preview at ${text.length} characters: paste ${timings[0]} ms, edit ${timings[1]} ms`);
+  await context.close();
+});

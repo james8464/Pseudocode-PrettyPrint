@@ -21,3 +21,9 @@ ENDIF
 The automated browser check exercises the real clipboard and a rich-text paste
 target. The three office apps are separate manual checks because they each
 import clipboard HTML differently.
+
+On macOS, Word and Pages both preserved keyword colour and weight, indentation,
+a blank line, and Unicode when importing the HTML clipboard fixture. For Pages,
+place the cursor inside a body paragraph to paste inline. With no text cursor,
+Pages can place the formatted result in a text box. Google Docs requires an
+authenticated session for direct verification.

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cleanRules, parseRules, readableRules } from "../ui/dialects.js";
+import { cleanRules, decodeRuleFile, parseRules, readableRules } from "../ui/dialects.js";
 import { loadDraft, loadSettings, saveDraft, saveSettings, sourceLimit } from "../ui/workspace.js";
 import { format } from "../ui/format.js";
 
@@ -40,4 +40,12 @@ test("keeps drafts and reusable rules local and tolerates damaged preferences", 
   assert.equal(loadSettings().dialect, "cambridge");
   assert(saveDraft(null));
   assert.equal(loadDraft(), null);
+});
+
+test("rule files reject malformed payloads and keep validated classifications", () => {
+  const profile = { version: 1, name: "Class", base: "aqa", rules: { Répéter: "keyword" } };
+  const { version, ...expected } = profile;
+  assert.deepEqual(decodeRuleFile(JSON.stringify(profile)), expected);
+  assert.throws(() => decodeRuleFile(JSON.stringify({ ...profile, version: 2 })));
+  assert.throws(() => decodeRuleFile(JSON.stringify({ ...profile, rules: { bad: "blue" } })));
 });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { example, format, toHtml, toRtf } from "../ui/format.js";
+import { example, format, sliceRuns, toHtml, toRtf } from "../ui/format.js";
 
 test("Cambridge highlighting preserves the sample and styles known names", () => {
   const { runs, warnings } = format(example);
@@ -86,4 +86,13 @@ test("HTML survives whitespace collapsing in document editors", () => {
   assert.match(html, /😀 two words/);
   assert.match(html, /color:#a83596;font-weight:bold/);
   assert(!html.includes("<pre"));
+});
+
+test("selected output keeps its original classification and print uses grayscale", () => {
+  const { runs } = format('OUTPUT "α ← 😀"');
+  const selected = sliceRuns(runs, 2, 15);
+  assert.equal(selected.map(run => run.text).join(""), 'TPUT "α ← 😀"');
+  assert.equal(selected[0].role, "keyword");
+  assert.match(toHtml(selected, "print"), /color:#000000;font-weight:bold/);
+  assert.match(toRtf(selected, "print"), /\\red34\\green34\\blue34/);
 });

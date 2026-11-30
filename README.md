@@ -12,6 +12,8 @@ Paste or type in the **Pseudocode** pane, or select **Open…** to load a file. 
 
 ![Editor showing pseudocode on the left, its highlighted preview on the right, and Copy Formatted in the toolbar](docs/screenshots/editor.png)
 
+Select text in the source pane and choose **Copy Selection** to copy just that excerpt. For grayscale handouts, choose **High-contrast print** from **Output palette** before copying or exporting.
+
 Select **Copy Formatted** to paste the highlighted text into a document. Select **Export RTF…** to download it as a formatted file. To save the original text, press **⌘S** on Mac or **Ctrl+S** on Windows.
 
 ## Create your own highlighting rules
@@ -19,6 +21,8 @@ Select **Copy Formatted** to paste the highlighted text into a document. Select 
 Pick a base dialect, select **Rules…**, and give the rule set a name. Add identifiers beside their roles. Use the same spelling and capitalisation as your pseudocode. Select **Save rules** to apply the rule set and add it to the dialect menu.
 
 ![Highlighting rules dialog showing a rule set named Class rules, based on AQA](docs/screenshots/rules.png)
+
+Use **Export…** in the rules dialog to save a rule file. On another device, open **Rules…**, select **Import…**, and review the rules before saving.
 
 ## Resume an unsaved draft
 

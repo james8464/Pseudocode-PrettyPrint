@@ -5,6 +5,25 @@ export const palette = {
   plain: "#262626", keyword: "#a83596", callable: "#7646ab", string: "#be2923",
   comment: "#646875", number: "#304dbc", member: "#007299",
 };
+const printPalette = {
+  plain: "#000000", keyword: "#000000", callable: "#000000", string: "#222222",
+  comment: "#444444", number: "#222222", member: "#222222",
+};
+
+export function sliceRuns(runs, start, end) {
+  const selected = [];
+  let offset = 0;
+  for (const { text, role } of runs) {
+    if (offset >= end) return selected;
+    const next = offset + text.length;
+    if (next > start) {
+      selected.push({ text: text.slice(Math.max(0, start - offset), end - offset), role });
+    }
+    offset = next;
+  }
+  return selected;
+}
+
 const cambridge = /(?<comment>\/\/[^\n]*)|(?<string>“[^”\n]*”|"(?:[^"\\\n]|\\.)*")|(?<number>\d+\.\d*|\.\d+|\d+)|(?<word>[A-Za-z][\w]*\b)|(?<space>\s+)|(?<other>[\s\S])/gu;
 const flexible = /(?<comment>\/\/[^\n]*|#[^\n]*)|(?<block>\/\*)|(?<string>“[^”\n]*”|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|(?<number>\d+(?:\.\d+)?)|(?<word>[_\p{L}][_\p{L}\p{M}\p{N}]*)|(?<space>\s+)|(?<other>[\s\S])/gu;
 export const example = `// Sum the values from 1 to 10
@@ -107,11 +126,12 @@ export function format(source, classes = null, dialect = "cambridge") {
   return { runs, warnings, firstWarning };
 }
 
-function htmlEscape(text) {
-  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-}
+const htmlEntities = new Map([
+  ["&", "&amp;"], ["<", "&lt;"], [">", "&gt;"],
+]);
 
-export function toHtml(runs) {
+export function toHtml(runs, outputPalette) {
+  const colours = outputPalette === "print" ? printPalette : palette;
   const content = [];
   let column = 0;
   let atIndent = true;
@@ -145,12 +165,12 @@ export function toHtml(runs) {
         fragment += !atIndent && next && !/[ \t\r\n]/.test(next) ? " " : "&nbsp;";
         column++;
       } else {
-        fragment += htmlEscape(character);
+        fragment += htmlEntities.get(character) ?? character;
         column++;
         atIndent = false;
       }
     }
-    content.push(`<span style="color:${palette[role]}${weight}">${fragment}</span>`);
+    content.push(`<span style="color:${colours[role]}${weight}">${fragment}</span>`);
   }
 
   const font = "Menlo,Consolas,'Courier New',monospace";
@@ -169,17 +189,22 @@ function rtfEscape(text) {
   });
 }
 
-const rtfColours = Object.values(palette).map(hex => {
-  return ["red", "green", "blue"].map((name, i) => {
-    const start = 1 + i * 2;
-    return `\\${name}${parseInt(hex.slice(start, start + 2), 16)}`;
-  }).join("") + ";";
-}).join("");
+function rtfColourTable(colours) {
+  return Object.values(colours).map(hex => {
+    return ["red", "green", "blue"].map((name, i) => {
+      const start = 1 + i * 2;
+      return `\\${name}${parseInt(hex.slice(start, start + 2), 16)}`;
+    }).join("") + ";";
+  }).join("");
+}
+const rtfColours = rtfColourTable(palette);
+const printRtfColours = rtfColourTable(printPalette);
 const rtfStyles = Object.fromEntries(Object.keys(palette).map((role, index) => [
   role, `\\cf${index + 1}\\b${role === "keyword" || role === "callable" ? "" : "0"} `,
 ]));
 
-export function toRtf(runs) {
+export function toRtf(runs, outputPalette) {
+  const colours = outputPalette === "print" ? printRtfColours : rtfColours;
   const content = runs.map(({ text, role }) => rtfStyles[role] + rtfEscape(text)).join("");
-  return `{\\rtf1\\ansi\\deff0\\uc1{\\fonttbl{\\f0\\fmodern Menlo;}}{\\colortbl;${rtfColours}}\\f0\\fs24 ${content}}\n`;
+  return `{\\rtf1\\ansi\\deff0\\uc1{\\fonttbl{\\f0\\fmodern Menlo;}}{\\colortbl;${colours}}\\f0\\fs24 ${content}}\n`;
 }

@@ -117,3 +117,17 @@ export function parseRules(text) {
 
   return Object.fromEntries(entries);
 }
+
+export function decodeRuleFile(text) {
+  const profile = JSON.parse(text);
+  if (profile?.version !== 1 || typeof profile.name !== "string" ||
+      !profile.name.trim() || profile.name.trim().length > 60 || !isDialect(profile.base) ||
+      !profile.rules || typeof profile.rules !== "object" || Array.isArray(profile.rules)) {
+    throw new Error("Choose a valid PrettyPrint rule file.");
+  }
+  const rules = cleanRules(profile.rules);
+  if (Object.keys(rules).length !== Object.keys(profile.rules).length) {
+    throw new Error("The file contains invalid or too many rules.");
+  }
+  return { name: profile.name.trim(), base: profile.base, rules };
+}

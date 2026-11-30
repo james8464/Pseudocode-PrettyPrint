@@ -192,3 +192,14 @@ dialog select, dialog input {
   .toolbar { flex-wrap: wrap; }
   .view-options { gap: 8px; flex-wrap: wrap; justify-content: end; }
 }
+
+#rules-dialog .dialog-actions, .view-options {
+  flex-wrap: wrap;
+}
+#output-palette {
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+}
