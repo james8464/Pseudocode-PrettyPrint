@@ -116,14 +116,14 @@ def choose_output_path(
 
     number = max(1, counter)
     # limit attempts to avoid infinite loops
-    max_attempts = 1000
-    for _attempt in range(max_attempts):
+    maxAttempts = 1000
+    for _attempt in range(maxAttempts):
         candidate = output_dir / _output_name(number)
         if not os.path.lexists(candidate):
             return candidate
         number += 1
     raise FileExistsError(
-        f"Could not find a free output name after {max_attempts} attempts"
+        f"Could not find a free output name after {maxAttempts} attempts"
     )
 
 
@@ -176,16 +176,16 @@ def _write_atomic(
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
 
-    file_descriptor, temporary_name = tempfile.mkstemp(
+    fileDescriptor, temporaryName = tempfile.mkstemp(
         dir=path.parent,
         prefix=f".{path.stem}.",
         suffix=".tmp",
     )
-    temporary_path = Path(temporary_name)
+    temporaryPath = Path(temporaryName)
 
     try:
         with os.fdopen(
-            file_descriptor,
+            fileDescriptor,
             "w",
             encoding=encoding,
             newline="",
@@ -196,18 +196,18 @@ def _write_atomic(
 
         # mkstemp creates files with 0600 permissions; give the final
         # document normal user-readable permissions
-        os.chmod(temporary_path, 0o644)
+        os.chmod(temporaryPath, 0o644)
         if overwrite:
-            os.replace(temporary_path, path)
+            os.replace(temporaryPath, path)
         elif os.name == "nt":
-            os.rename(temporary_path, path)
+            os.rename(temporaryPath, path)
         else:
             # publish the complete file atomically without replacing another writer
-            os.link(temporary_path, path)
-            temporary_path.unlink()
+            os.link(temporaryPath, path)
+            temporaryPath.unlink()
     except BaseException:
         with contextlib.suppress(OSError):
-            temporary_path.unlink()
+            temporaryPath.unlink()
         raise
 
 

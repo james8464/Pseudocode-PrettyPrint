@@ -69,12 +69,12 @@ def verify_macos(installer: Path, *, require_notarization: bool) -> None:
             assert (mount / ".background" / artwork.name).read_bytes() == (
                 artwork.read_bytes()
             ), "The disk image does not contain the configured background"
-            finder_layout = (mount / ".DS_Store").read_bytes()
-            assert b"icvp" in finder_layout and finder_layout.count(b"Iloc") >= 2, (
+            finderLayout = (mount / ".DS_Store").read_bytes()
+            assert b"icvp" in finderLayout and finderLayout.count(b"Iloc") >= 2, (
                 "Finder did not save the installer icon positions"
             )
-            with (app / "Info.plist").open("rb") as plist_file:
-                metadata = plistlib.load(plist_file)
+            with (app / "Info.plist").open("rb") as plistFile:
+                metadata = plistlib.load(plistFile)
             icon = metadata["CFBundleIconFile"]
             assert icon == "icon.icns", icon
             subprocess.run(
@@ -127,16 +127,16 @@ def verify_windows(installer: Path) -> None:
         ]
         assert len(executables) == 1, executables
         executable = executables[0]
-        read_icons = ctypes.windll.shell32.ExtractIconExW
-        read_icons.argtypes = (
+        readIcons = ctypes.windll.shell32.ExtractIconExW
+        readIcons.argtypes = (
             ctypes.c_wchar_p,
             ctypes.c_int,
             ctypes.c_void_p,
             ctypes.c_void_p,
             ctypes.c_uint,
         )
-        read_icons.restype = ctypes.c_uint
-        count = read_icons(str(executable), -1, None, None, 0)
+        readIcons.restype = ctypes.c_uint
+        count = readIcons(str(executable), -1, None, None, 0)
         assert 0 < count < 0xFFFFFFFF, "The installed executable has no icon resources"
         verify_startup(executable)
 

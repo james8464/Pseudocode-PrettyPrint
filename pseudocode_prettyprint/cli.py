@@ -115,13 +115,13 @@ def _process_once(
         write_rtf(result.tokens, sys.stdout)
         return 0
 
-    output_file, output_dir = _resolve_output(args)
+    outputFile, outputDir = _resolve_output(args)
     try:
-        if output_file is not None:
-            destination = output_file if args.force else unique_file_path(output_file)
+        if outputFile is not None:
+            destination = outputFile if args.force else unique_file_path(outputFile)
         else:
             destination = choose_output_path(
-                output_dir or Path.cwd() / "outputs",
+                outputDir or Path.cwd() / "outputs",
                 counter=counter,
                 force=args.force,
             )
@@ -194,8 +194,8 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return 1
-        gui_arguments = [str(args.input)] if args.input is not None else []
-        return gui_main(gui_arguments)
+        guiArguments = [str(args.input)] if args.input is not None else []
+        return gui_main(guiArguments)
 
     _reconfigure_stdin()
 

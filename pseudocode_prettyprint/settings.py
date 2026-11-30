@@ -78,48 +78,48 @@ def _coerce_settings(raw: Any) -> Settings:
         return defaults
 
     # deep validation with type checking for each field
-    validated_theme = _as_text(raw.get("theme"), defaults.theme)
-    if validated_theme not in {"light", "dark", "system"}:
-        validated_theme = defaults.theme
+    validatedTheme = _as_text(raw.get("theme"), defaults.theme)
+    if validatedTheme not in {"light", "dark", "system"}:
+        validatedTheme = defaults.theme
 
-    validated_font_size = defaults.font_size
-    font_size_raw = raw.get("font_size")
-    if isinstance(font_size_raw, int) and not isinstance(font_size_raw, bool):
-        validated_font_size = max(_MIN_FONT_SIZE, min(_MAX_FONT_SIZE, font_size_raw))
+    validatedFontSize = defaults.font_size
+    fontSizeRaw = raw.get("font_size")
+    if isinstance(fontSizeRaw, int) and not isinstance(fontSizeRaw, bool):
+        validatedFontSize = max(_MIN_FONT_SIZE, min(_MAX_FONT_SIZE, fontSizeRaw))
 
-    validated_recent_files: list[str] = []
-    recent_raw = raw.get("recent_files")
-    if isinstance(recent_raw, list):
-        for entry in recent_raw:
+    validatedRecentFiles: list[str] = []
+    recentRaw = raw.get("recent_files")
+    if isinstance(recentRaw, list):
+        for entry in recentRaw:
             if (
                 isinstance(entry, str)
                 and entry.strip()
-                and (entry not in validated_recent_files)
+                and (entry not in validatedRecentFiles)
             ):
-                validated_recent_files.append(entry)
-    del validated_recent_files[_MAX_RECENT_FILES:]
+                validatedRecentFiles.append(entry)
+    del validatedRecentFiles[_MAX_RECENT_FILES:]
 
     # additional validation for geometry field (should be a string
     # representing window geometry)
-    validated_geometry = _as_text(raw.get("geometry"), defaults.geometry)
-    if len(validated_geometry) > 1000:  # reasonable limit for geometry data
-        validated_geometry = defaults.geometry
+    validatedGeometry = _as_text(raw.get("geometry"), defaults.geometry)
+    if len(validatedGeometry) > 1000:  # reasonable limit for geometry data
+        validatedGeometry = defaults.geometry
 
     # validate last_directory as a non-empty path string or
     # empty string
-    validated_last_directory = _as_text(
+    validatedLastDirectory = _as_text(
         raw.get("last_directory"), defaults.last_directory
     )
-    if validated_last_directory and not validated_last_directory.strip():
-        validated_last_directory = defaults.last_directory
+    if validatedLastDirectory and not validatedLastDirectory.strip():
+        validatedLastDirectory = defaults.last_directory
 
     return Settings(
-        theme=validated_theme,
-        font_size=validated_font_size,
+        theme=validatedTheme,
+        font_size=validatedFontSize,
         wrap=_as_bool(raw.get("wrap"), defaults.wrap),
-        geometry=validated_geometry,
-        last_directory=validated_last_directory,
-        recent_files=validated_recent_files,
+        geometry=validatedGeometry,
+        last_directory=validatedLastDirectory,
+        recent_files=validatedRecentFiles,
     )
 
 
@@ -143,19 +143,19 @@ def save_settings(settings: Settings, path: Path | None = None) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     payload = json.dumps(asdict(settings), indent=2, sort_keys=True) + "\n"
 
-    file_descriptor, temporary_name = tempfile.mkstemp(
+    fileDescriptor, temporaryName = tempfile.mkstemp(
         dir=target.parent,
         prefix=f".{target.stem}.",
         suffix=".tmp",
     )
-    temporary_path = Path(temporary_name)
+    temporaryPath = Path(temporaryName)
     try:
-        with os.fdopen(file_descriptor, "w", encoding="utf-8", newline="\n") as stream:
+        with os.fdopen(fileDescriptor, "w", encoding="utf-8", newline="\n") as stream:
             stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temporary_path, target)
+        os.replace(temporaryPath, target)
     except BaseException:
         with contextlib.suppress(OSError):
-            temporary_path.unlink()
+            temporaryPath.unlink()
         raise

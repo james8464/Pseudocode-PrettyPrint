@@ -93,13 +93,14 @@ fn copy_formatted(text: String, html: String) -> Result<(), String> {
 
 
 #[cfg(target_os = "macos")]
+#[allow(non_snake_case)]
 fn set_application_icon() {
     use objc2::{AllocAnyThread, MainThreadMarker};
     use objc2_app_kit::{NSApplication, NSImage};
     use objc2_foundation::NSData;
 
-    if let Some(main_thread) = MainThreadMarker::new() {
-        let app = NSApplication::sharedApplication(main_thread);
+    if let Some(mainThread) = MainThreadMarker::new() {
+        let app = NSApplication::sharedApplication(mainThread);
         let data = NSData::with_bytes(include_bytes!("../icons/icon.png"));
         if let Some(icon) = NSImage::initWithData(NSImage::alloc(), &data) {
             // the main-thread marker also covers this AppKit call
@@ -119,8 +120,9 @@ fn finish_startup_check(app: tauri::AppHandle) {
     }
 }
 
+#[allow(non_snake_case)]
 fn main() {
-    let verify_startup = checking_startup();
+    let verifyStartup = checking_startup();
     tauri::Builder::default()
         .setup(|_| {
             #[cfg(target_os = "macos")]
@@ -129,7 +131,7 @@ fn main() {
         })
         .on_page_load(move |webview, payload| {
             // wait for formatted output before reporting a successful smoke test
-            if verify_startup && payload.event() == tauri::webview::PageLoadEvent::Finished {
+            if verifyStartup && payload.event() == tauri::webview::PageLoadEvent::Finished {
                 let _ = webview.eval(
                     "const smokeTimer = setInterval(() => {
                         const preview = document.querySelector('#preview .code-keyword');

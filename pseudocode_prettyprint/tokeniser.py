@@ -81,8 +81,8 @@ _DEFAULT_MAX_WARNINGS = 100
 
 def _line_col(text: str, offset: int) -> tuple[int, int]:
     line = text.count("\n", 0, offset) + 1
-    last_newline = text.rfind("\n", 0, offset)
-    return line, offset - last_newline
+    lastNewline = text.rfind("\n", 0, offset)
+    return line, offset - lastNewline
 
 
 def tokenise(text: str, *, max_warnings: int = _DEFAULT_MAX_WARNINGS) -> TokeniseResult:

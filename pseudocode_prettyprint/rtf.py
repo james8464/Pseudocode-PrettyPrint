@@ -86,14 +86,14 @@ def rtf_escape(text: str) -> str:
 
 def build_rtf_header() -> str:
     """Build a self-contained RTF header from the colour palette."""
-    colour_table = "".join(
+    colourTable = "".join(
         f"\\red{red}\\green{green}\\blue{blue};"
         for red, green, blue in COLOURS.values()
     )
     return (
         "{\\rtf1\\ansi\\deff0\\uc1\n"
         "{\\fonttbl{\\f0\\fmodern\\fprq1\\fcharset0 Menlo;}}\n"
-        f"{{\\colortbl;{colour_table}}}\n"
+        f"{{\\colortbl;{colourTable}}}\n"
         f"\\pard\\plain\\f0\\fs24\\cf{_CF[Colour.BLACK]}\\b0\\i0\\ul0\n"
     )
 

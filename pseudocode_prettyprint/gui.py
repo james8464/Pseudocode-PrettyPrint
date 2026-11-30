@@ -207,7 +207,7 @@ class PseudocodeApp:
     def _choose_fonts(self) -> None:
         available = set(tkfont.families(self.root))
         # try native monospace families before falling back to Tk
-        preferred_fonts = (
+        preferredFonts = (
             "SF Mono",
             "Menlo",
             "Consolas",
@@ -217,7 +217,7 @@ class PseudocodeApp:
             "Courier New",
         )
         family = next(
-            (name for name in preferred_fonts if name in available),
+            (name for name in preferredFonts if name in available),
             None,
         )
         if family is None:
@@ -256,149 +256,149 @@ class PseudocodeApp:
         menubar = tk.Menu(self.root)
 
         if self._is_mac:
-            apple_menu = tk.Menu(menubar, name="apple", tearoff=False)
-            apple_menu.add_command(label=f"About {APP_NAME}", command=self._show_about)
-            menubar.add_cascade(label=APP_NAME, menu=apple_menu)
+            appleMenu = tk.Menu(menubar, name="apple", tearoff=False)
+            appleMenu.add_command(label=f"About {APP_NAME}", command=self._show_about)
+            menubar.add_cascade(label=APP_NAME, menu=appleMenu)
             self.root.createcommand("tk::mac::Quit", self._on_close)
 
-        file_menu = tk.Menu(menubar, tearoff=False)
-        file_menu.add_command(
+        fileMenu = tk.Menu(menubar, tearoff=False)
+        fileMenu.add_command(
             label="Open…",
             accelerator=f"{self._primary}+O",
             command=self.open_file,
         )
-        self._recent_menu = tk.Menu(file_menu, tearoff=False)
-        file_menu.add_cascade(label="Open Recent", menu=self._recent_menu)
-        file_menu.add_separator()
-        file_menu.add_command(
+        self._recent_menu = tk.Menu(fileMenu, tearoff=False)
+        fileMenu.add_cascade(label="Open Recent", menu=self._recent_menu)
+        fileMenu.add_separator()
+        fileMenu.add_command(
             label="Save Pseudocode",
             accelerator=f"{self._primary}+S",
             command=self.save_source,
         )
-        file_menu.add_command(
+        fileMenu.add_command(
             label="Save Pseudocode As…",
             accelerator=f"{self._primary}+Shift+S",
             command=self.save_source_as,
         )
-        file_menu.add_separator()
-        file_menu.add_command(
+        fileMenu.add_separator()
+        fileMenu.add_command(
             label="Export RTF",
             accelerator=f"{self._primary}+E",
             command=self.save_rtf,
         )
-        file_menu.add_command(
+        fileMenu.add_command(
             label="Export RTF As…",
             command=self.save_rtf_as,
         )
-        file_menu.add_command(
+        fileMenu.add_command(
             label="Copy Formatted Text",
             accelerator=f"{self._primary}+Shift+C",
             command=self.copy_rtf,
         )
         if not self._is_mac:
-            file_menu.add_separator()
-            file_menu.add_command(
+            fileMenu.add_separator()
+            fileMenu.add_command(
                 label="Quit",
                 accelerator=f"{self._primary}+Q",
                 command=self._on_close,
             )
-        menubar.add_cascade(label="File", menu=file_menu)
+        menubar.add_cascade(label="File", menu=fileMenu)
 
-        edit_menu = tk.Menu(menubar, tearoff=False)
-        edit_menu.add_command(
+        editMenu = tk.Menu(menubar, tearoff=False)
+        editMenu.add_command(
             label="Undo",
             accelerator=f"{self._primary}+Z",
             command=self._undo,
         )
-        edit_menu.add_command(
+        editMenu.add_command(
             label="Redo",
             accelerator=f"{self._primary}+Shift+Z",
             command=self._redo,
         )
-        edit_menu.add_separator()
+        editMenu.add_separator()
         for label, sequence in (
             ("Cut", "<<Cut>>"),
             ("Copy", "<<Copy>>"),
             ("Paste", "<<Paste>>"),
         ):
-            edit_menu.add_command(
+            editMenu.add_command(
                 label=label,
                 command=partial(self._editor_event, sequence),
             )
-        edit_menu.add_command(
+        editMenu.add_command(
             label="Select All",
             accelerator=f"{self._primary}+A",
             command=self._select_all,
         )
-        edit_menu.add_separator()
-        edit_menu.add_command(
+        editMenu.add_separator()
+        editMenu.add_command(
             label="Find…",
             accelerator=f"{self._primary}+F",
             command=self._open_find,
         )
-        edit_menu.add_command(
+        editMenu.add_command(
             label="Load Example",
             command=self.load_example,
         )
-        edit_menu.add_command(label="Clear", command=self.clear_editor)
-        menubar.add_cascade(label="Edit", menu=edit_menu)
+        editMenu.add_command(label="Clear", command=self.clear_editor)
+        menubar.add_cascade(label="Edit", menu=editMenu)
 
-        view_menu = tk.Menu(menubar, tearoff=False)
-        view_menu.add_radiobutton(
+        viewMenu = tk.Menu(menubar, tearoff=False)
+        viewMenu.add_radiobutton(
             label="System Appearance",
             variable=self._theme_var,
             value="system",
             command=lambda: self._set_theme("system"),
         )
-        view_menu.add_radiobutton(
+        viewMenu.add_radiobutton(
             label="Light Appearance",
             variable=self._theme_var,
             value="light",
             command=lambda: self._set_theme("light"),
         )
-        view_menu.add_radiobutton(
+        viewMenu.add_radiobutton(
             label="Dark Appearance",
             variable=self._theme_var,
             value="dark",
             command=lambda: self._set_theme("dark"),
         )
-        view_menu.add_separator()
-        view_menu.add_command(
+        viewMenu.add_separator()
+        viewMenu.add_command(
             label="Larger Text",
             accelerator=f"{self._primary}++",
             command=lambda: self._change_font_size(1),
         )
-        view_menu.add_command(
+        viewMenu.add_command(
             label="Smaller Text",
             accelerator=f"{self._primary}+-",
             command=lambda: self._change_font_size(-1),
         )
-        view_menu.add_command(
+        viewMenu.add_command(
             label="Reset Text Size",
             accelerator=f"{self._primary}+0",
             command=lambda: self._set_font_size(13),
         )
-        view_menu.add_separator()
-        view_menu.add_checkbutton(
+        viewMenu.add_separator()
+        viewMenu.add_checkbutton(
             label="Word Wrap",
             variable=self._wrap_var,
             command=self._toggle_wrap,
         )
-        menubar.add_cascade(label="View", menu=view_menu)
+        menubar.add_cascade(label="View", menu=viewMenu)
 
-        help_menu = tk.Menu(menubar, tearoff=False)
-        help_menu.add_command(
+        helpMenu = tk.Menu(menubar, tearoff=False)
+        helpMenu.add_command(
             label="Syntax Guide",
             accelerator="F1",
             command=self._show_syntax_guide,
         )
-        help_menu.add_command(
+        helpMenu.add_command(
             label="Warnings",
             command=self._show_warnings,
         )
         if not self._is_mac:
-            help_menu.add_command(label="About", command=self._show_about)
-        menubar.add_cascade(label="Help", menu=help_menu)
+            helpMenu.add_command(label="About", command=self._show_about)
+        menubar.add_cascade(label="Help", menu=helpMenu)
 
         self.root.config(menu=menubar)
 
@@ -588,12 +588,12 @@ class PseudocodeApp:
     def _configure_ttk(self) -> None:
         palette = self.palette
         style = ttk.Style(self.root)
-        native_theme = "aqua" if self._is_mac else "vista"
-        if native_theme in style.theme_names() and (
+        nativeTheme = "aqua" if self._is_mac else "vista"
+        if nativeTheme in style.theme_names() and (
             self._is_mac or self.palette is _LIGHT
         ):
-            if style.theme_use() != native_theme:
-                style.theme_use(native_theme)
+            if style.theme_use() != nativeTheme:
+                style.theme_use(nativeTheme)
             return
         if style.theme_use() != "clam":
             style.theme_use("clam")
@@ -785,11 +785,11 @@ class PseudocodeApp:
         self.editor.mark_set("insert", "end-1c")
 
     def _move_editor_focus(self, backwards: bool) -> str:
-        next_widget = (
+        nextWidget = (
             self.editor.tk_focusPrev() if backwards else self.editor.tk_focusNext()
         )
-        if next_widget is not None:
-            next_widget.focus_set()
+        if nextWidget is not None:
+            nextWidget.focus_set()
         return "break"
 
     def _on_tab(self, _event: object) -> str:
@@ -797,18 +797,18 @@ class PseudocodeApp:
         return "break"
 
     def _on_shift_tab(self, _event: object) -> str:
-        line_start = self.editor.index("insert linestart")
-        line_text = self.editor.get(line_start, "insert")
-        if line_text.startswith("    "):
-            self.editor.delete(line_start, f"{line_start}+4c")
-        elif line_text.startswith("\t"):
-            self.editor.delete(line_start, f"{line_start}+1c")
+        lineStart = self.editor.index("insert linestart")
+        lineText = self.editor.get(lineStart, "insert")
+        if lineText.startswith("    "):
+            self.editor.delete(lineStart, f"{lineStart}+4c")
+        elif lineText.startswith("\t"):
+            self.editor.delete(lineStart, f"{lineStart}+1c")
         return "break"
 
     def _on_return(self, _event: object) -> str:
-        line_start = self.editor.index("insert linestart")
-        line_text = self.editor.get(line_start, "insert")
-        match = re.match(r"[ \t]*", line_text)
+        lineStart = self.editor.index("insert linestart")
+        lineText = self.editor.get(lineStart, "insert")
+        match = re.match(r"[ \t]*", lineText)
         indent = match.group(0) if match else ""
         self.editor.insert("insert", "\n" + indent)
         self.editor.see("insert")
@@ -1157,15 +1157,15 @@ class PseudocodeApp:
 
         provider = tk.StringVar(master=dialog, value="OpenAI")
         model = tk.StringVar(master=dialog)
-        api_key = tk.StringVar(master=dialog)
+        apiKey = tk.StringVar(master=dialog)
         message = tk.StringVar(master=dialog)
         chooser = ttk.Combobox(
             fields, textvariable=provider, values=tuple(PROVIDERS), state="readonly"
         )
-        model_entry = ttk.Entry(fields, textvariable=model, width=30)
-        key_entry = ttk.Entry(fields, textvariable=api_key, show="•", width=30)
+        modelEntry = ttk.Entry(fields, textvariable=model, width=30)
+        keyEntry = ttk.Entry(fields, textvariable=apiKey, show="•", width=30)
         for row, (label, control) in enumerate(
-            (("Provider", chooser), ("Model ID", model_entry), ("API key", key_entry))
+            (("Provider", chooser), ("Model ID", modelEntry), ("API key", keyEntry))
         ):
             ttk.Label(fields, text=label).grid(
                 row=row, column=0, sticky="w", padx=(0, 12)
@@ -1187,17 +1187,17 @@ class PseudocodeApp:
         ).grid(row=4, column=0, columnspan=2, sticky="w")
 
         def close() -> None:
-            api_key.set("")
+            apiKey.set("")
             self._ai_dialog = None
             dialog.destroy()
 
         def submit() -> None:
             name = provider.get()
             identifier = model.get().strip()
-            key = api_key.get().strip()
+            key = apiKey.get().strip()
             if not identifier or not key:
                 message.set("Enter the provider's model ID and API key.")
-                (model_entry if not identifier else key_entry).focus_set()
+                (modelEntry if not identifier else keyEntry).focus_set()
                 return
             close()
             self._start_ai(name, identifier, key, source)
@@ -1221,12 +1221,12 @@ class PseudocodeApp:
             side="left"
         )
         dialog.bind("<Escape>", lambda _event: close())
-        model_entry.bind("<Return>", lambda _event: submit())
-        key_entry.bind("<Return>", lambda _event: submit())
+        modelEntry.bind("<Return>", lambda _event: submit())
+        keyEntry.bind("<Return>", lambda _event: submit())
         dialog.protocol("WM_DELETE_WINDOW", close)
         dialog.wait_visibility()
         dialog.grab_set()
-        model_entry.focus_set()
+        modelEntry.focus_set()
 
     def _start_ai(self, provider: str, model: str, key: str, source: str) -> None:
         result: SimpleQueue[dict[str, Colour] | ClassificationError] = SimpleQueue()
@@ -1375,10 +1375,10 @@ class PseudocodeApp:
         entry.insert(0, self._last_search)
         entry.select_range(0, "end")
 
-        find_button = self._make_button(frame, "Find Next", self._find_next, "primary")
-        find_button.grid(row=2, column=0, sticky="w", pady=(10, 0))
-        close_button = self._make_button(frame, "Close", self._close_find, "secondary")
-        close_button.grid(row=2, column=1, sticky="e", pady=(10, 0))
+        findButton = self._make_button(frame, "Find Next", self._find_next, "primary")
+        findButton.grid(row=2, column=0, sticky="w", pady=(10, 0))
+        closeButton = self._make_button(frame, "Close", self._close_find, "secondary")
+        closeButton.grid(row=2, column=1, sticky="e", pady=(10, 0))
 
         entry.bind("<Return>", lambda _event: self._find_next())
         entry.bind("<Escape>", lambda _event: self._close_find())

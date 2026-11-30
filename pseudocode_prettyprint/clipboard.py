@@ -31,14 +31,14 @@ def _copy_macos(source: bytes, rtf: bytes) -> None:
     objc.sel_registerName.argtypes = [C.c_char_p]
     objc.sel_registerName.restype = pointer
     msg = C.CFUNCTYPE(pointer, pointer, pointer)(("objc_msgSend", objc))
-    data_msg = C.CFUNCTYPE(pointer, pointer, pointer, C.c_char_p, C.c_size_t)(
+    dataMsg = C.CFUNCTYPE(pointer, pointer, pointer, C.c_char_p, C.c_size_t)(
         ("objc_msgSend", objc)
     )
-    set_data = C.CFUNCTYPE(C.c_bool, pointer, pointer, pointer, pointer)(
+    setData = C.CFUNCTYPE(C.c_bool, pointer, pointer, pointer, pointer)(
         ("objc_msgSend", objc)
     )
     write = C.CFUNCTYPE(C.c_bool, pointer, pointer, pointer)(("objc_msgSend", objc))
-    send_void = C.CFUNCTYPE(None, pointer, pointer)(("objc_msgSend", objc))
+    sendVoid = C.CFUNCTYPE(None, pointer, pointer)(("objc_msgSend", objc))
     sel = objc.sel_registerName
     pool = msg(objc.objc_getClass(b"NSAutoreleasePool"), sel(b"new"))
     try:
@@ -49,13 +49,13 @@ def _copy_macos(source: bytes, rtf: bytes) -> None:
                 ("NSPasteboardTypeString", source),
             ):
                 kind = pointer.in_dll(kit, name)
-                data = data_msg(
+                data = dataMsg(
                     objc.objc_getClass(b"NSData"),
                     sel(b"dataWithBytes:length:"),
                     value,
                     len(value),
                 )
-                if not set_data(item, sel(b"setData:forType:"), data, kind):
+                if not setData(item, sel(b"setData:forType:"), data, kind):
                     raise OSError("Could not prepare the clipboard item.")
             array = C.CFUNCTYPE(pointer, pointer, pointer, pointer)(
                 ("objc_msgSend", objc)
@@ -68,9 +68,9 @@ def _copy_macos(source: bytes, rtf: bytes) -> None:
             if not write(board, sel(b"writeObjects:"), array):
                 raise OSError("Could not write to the macOS pasteboard.")
         finally:
-            send_void(item, sel(b"release"))
+            sendVoid(item, sel(b"release"))
     finally:
-        send_void(pool, sel(b"drain"))
+        sendVoid(pool, sel(b"drain"))
 
 
 def _copy_windows(window: int, source: str, rtf: str) -> None:

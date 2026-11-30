@@ -114,9 +114,9 @@ def classify(provider: str, model: str, api_key: str, source: str) -> dict[str, 
     try:
         tls = ssl.create_default_context()
         # a frozen macOS Python may have no interpreter-local CA bundle
-        system_certs = Path("/etc/ssl/cert.pem")
-        if sys.platform == "darwin" and system_certs.is_file():
-            tls.load_verify_locations(cafile=str(system_certs))
+        systemCerts = Path("/etc/ssl/cert.pem")
+        if sys.platform == "darwin" and systemCerts.is_file():
+            tls.load_verify_locations(cafile=str(systemCerts))
         opener = build_opener(_RejectRedirect(), HTTPSHandler(context=tls))
         with opener.open(request, timeout=30) as response:
             raw = response.read(262_145)
