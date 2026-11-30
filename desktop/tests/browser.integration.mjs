@@ -87,6 +87,33 @@ test("users can create an offline rule set and reuse reviewed AI rules", async (
   await context.close();
 });
 
+test("an older restore or discard prompt leaves a newer draft available", async () => {
+  const context = await browser.newContext();
+  const writer = await context.newPage();
+  await writer.goto(url);
+  await writer.locator("#source").fill("OUTPUT 1");
+  const draftKey = "prettyprint.draft.v1";
+  await writer.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.text === "OUTPUT 1",
+    draftKey);
+
+  const restore = await context.newPage();
+  const discard = await context.newPage();
+  await restore.goto(url);
+  await discard.goto(url);
+  await restore.locator("#draft-dialog").waitFor({ state: "visible" });
+  await discard.locator("#draft-dialog").waitFor({ state: "visible" });
+
+  await writer.locator("#source").fill("OUTPUT 2");
+  await writer.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.text === "OUTPUT 2",
+    draftKey);
+  await restore.locator("#restore-draft").click();
+  assert.equal(await restore.locator("#source").inputValue(), "OUTPUT 1");
+  await discard.locator("#discard-draft").click();
+  assert.equal(await discard.evaluate(key => JSON.parse(localStorage.getItem(key))?.text,
+    draftKey), "OUTPUT 2");
+  await context.close();
+});
+
 test("formatted clipboard HTML pastes with color, indentation and Unicode", async () => {
   const context = await browser.newContext({
     permissions: ["clipboard-read", "clipboard-write"],
@@ -109,8 +136,10 @@ test("formatted clipboard HTML pastes with color, indentation and Unicode", asyn
     target.focus();
   });
   await page.keyboard.press("Control+V");
-  const pasted = await page.locator("#paste-target").innerHTML();
-  assert.match(pasted, /α ← 😀/u);
+  const target = page.locator("#paste-target");
+  const text = await target.innerText();
+  assert.match(text.replaceAll("\u00a0", " "), /α ← 😀/u);
+  const pasted = await target.innerHTML();
   assert.match(pasted, /&nbsp;(&nbsp;){2,}/);
   assert.match(pasted, /168,\s*53,\s*150|#a83596/i);
   assert.match(pasted, /<br/i);

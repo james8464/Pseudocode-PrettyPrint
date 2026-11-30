@@ -65,6 +65,12 @@ export function saveDraft(draft) {
   return writeLocal(draftKey, draft);
 }
 
+export function isCurrentDraft(snapshot) {
+  const current = loadDraft();
+  return current !== null && current.owner === snapshot.owner && current.text === snapshot.text &&
+    current.name === snapshot.name && current.dialect === snapshot.dialect;
+}
+
 export function newLocalId() {
   return globalThis.crypto?.randomUUID?.() ??
     `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;

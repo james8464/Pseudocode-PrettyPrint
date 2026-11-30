@@ -1,6 +1,6 @@
 import { example, format, toHtml, toRtf } from "./format.js";
 import { cleanRules, dialects, isDialect, parseRules, readableRules } from "./dialects.js";
-import { discardDraft, loadDraft, loadSettings, newLocalId, saveDraft, saveSettings, sourceLimit } from "./workspace.js";
+import { discardDraft, isCurrentDraft, loadDraft, loadSettings, newLocalId, saveDraft, saveSettings, sourceLimit } from "./workspace.js";
 
 const get = id => document.getElementById(id);
 const invoke = globalThis.__TAURI__?.core?.invoke;
@@ -17,6 +17,7 @@ let ownsDraft = false;
 const draftOwner = newLocalId();
 let editingProfile = null;
 let pendingDraft = loadDraft();
+let detachedDraftText = null;
 const settings = loadSettings();
 const dialectSelect = get("dialect");
 let aiPending = false;
@@ -164,15 +165,19 @@ function persistDraft() {
   if (pendingDraft) return true;
 
   if (source.value !== saved) {
-    ownsDraft = saveDraft({
+    if (source.value === detachedDraftText) return true;
+    detachedDraftText = null;
+    const stored = saveDraft({
       owner: draftOwner,
       text: source.value,
       name: sourceName,
       dialect: settings.dialect,
     });
-    return ownsDraft;
+    ownsDraft ||= stored;
+    return stored;
   }
 
+  detachedDraftText = null;
   if (ownsDraft) {
     const removed = discardDraft(draftOwner);
     if (removed) ownsDraft = false;
@@ -501,7 +506,6 @@ draftDialog.addEventListener("cancel", event => event.preventDefault());
 get("restore-draft").addEventListener("click", () => {
   const draft = pendingDraft;
   pendingDraft = null;
-  ownsDraft = true;
   draftDialog.close();
 
   if (isDialect(draft.dialect) || settings.profiles.some(profile => profile.id === draft.dialect)) {
@@ -512,6 +516,10 @@ get("restore-draft").addEventListener("click", () => {
   sourceName = draft.name;
   initialExample = false;
   saved = null;
+  // restoring an older snapshot must leave a newer tab's draft intact
+  if (!isCurrentDraft(draft)) {
+    detachedDraftText = draft.text;
+  }
   persistDraft();
   refresh();
   status("Unsaved draft restored");
@@ -519,8 +527,8 @@ get("restore-draft").addEventListener("click", () => {
 });
 
 get("discard-draft").addEventListener("click", () => {
-  const { owner } = pendingDraft;
+  const draft = pendingDraft;
   pendingDraft = null;
-  discardDraft(owner);
+  if (isCurrentDraft(draft)) discardDraft(draft.owner);
   draftDialog.close();
 });

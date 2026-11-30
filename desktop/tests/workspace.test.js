@@ -36,6 +36,8 @@ test("keeps drafts and reusable rules local and tolerates damaged preferences", 
   assert.deepEqual(loadDraft(), draft);
   values.set("prettyprint.settings.v1", "{");
   assert.equal(loadSettings().dialect, "cambridge");
+  values.set("prettyprint.settings.v1", '{"dialect":{"toString":null,"valueOf":null}}');
+  assert.equal(loadSettings().dialect, "cambridge");
   assert(saveDraft(null));
   assert.equal(loadDraft(), null);
 });

@@ -2,9 +2,9 @@
 
 ## Install
 
-**Mac without an Apple Developer-signed installer:** [Download PrettyPrint.html](https://github.com/james8464/Pseudocode-PrettyPrint/releases/latest/download/PrettyPrint.html), then open it in Safari or another browser. Live Cambridge highlighting, formatted copy and RTF export work offline. AI highlighting is available in the desktop app.
+[Open the browser editor](https://pseudocode-prettyprint.onrender.com/) to get started. For offline use, select **Download offline**, then open the downloaded `PrettyPrint.html` in Safari or another browser. The browser editor includes Cambridge, OCR and AQA highlighting, custom rules, draft recovery, formatted copy and RTF export.
 
-Choose your installer below. Each download comes from the [latest GitHub release](https://github.com/james8464/Pseudocode-PrettyPrint/releases/latest).
+The [GitHub desktop installers](https://github.com/james8464/Pseudocode-PrettyPrint/releases/latest) are currently at v2.0.1. They include Cambridge highlighting and AI highlighting. The editor instructions below describe the browser edition and the current desktop source.
 
 | Computer | Installer | What to do |
 | --- | --- | --- |
@@ -21,4 +21,4 @@ Replacing an older Mac version? Quit it before dragging the new version to **App
 3. Select **Copy Formatted** and paste into Word, Pages or Google Docs. Select **Export RTF** to save a formatted file instead.
 4. To save the original pseudocode, press **⌘S** on Mac or **Ctrl+S** on Windows. If you close with unsaved text, you can restore or discard the local draft the next time you open the editor.
 
-For another pseudocode dialect, select **AI Highlighting**. Choose OpenAI, Anthropic, or Google Gemini, enter your model ID and API key, then select **Highlight**. This sends your pseudocode to the selected provider and uses your key for that request only. Select **Save AI rules…** to review and reuse the classifications offline. Editing the text resets the temporary AI preview to your selected dialect.
+In the desktop app, select **AI Highlighting** to classify another dialect. Choose OpenAI, Anthropic or Google Gemini, enter your model ID and API key, then select **Highlight**. This sends your pseudocode to the selected provider and uses your key for that request only. If your version shows **Save AI rules…**, select it to review and reuse the classifications offline. Editing the text resets the temporary AI preview.

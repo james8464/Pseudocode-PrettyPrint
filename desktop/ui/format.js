@@ -114,12 +114,16 @@ function htmlEscape(text) {
 export function toHtml(runs) {
   const content = [];
   let column = 0;
+  let atIndent = true;
   let pendingCarriageReturn = false;
 
-  for (const { text, role } of runs) {
+  for (let index = 0; index < runs.length; index++) {
+    const { text, role } = runs[index];
     const weight = role === "keyword" || role === "callable" ? ";font-weight:bold" : "";
     let fragment = "";
+    let offset = 0;
     for (const character of text) {
+      offset += character.length;
       // office editors can drop white-space styles, so keep spacing in the markup
       if (character === "\n" && pendingCarriageReturn) {
         pendingCarriageReturn = false;
@@ -130,13 +134,20 @@ export function toHtml(runs) {
       if (pendingCarriageReturn || character === "\n") {
         fragment += "<br>";
         column = 0;
+        atIndent = true;
       } else if (character === "\t") {
         const spaces = 4 - column % 4;
         fragment += "&nbsp;".repeat(spaces);
         column += spaces;
-      } else {
-        fragment += character === " " ? "&nbsp;" : htmlEscape(character);
+      } else if (character === " ") {
+        // keep a wrap point between words and preserve indentation and trailing spaces
+        const next = text[offset] ?? runs[index + 1]?.text[0];
+        fragment += !atIndent && next && !/[ \t\r\n]/.test(next) ? " " : "&nbsp;";
         column++;
+      } else {
+        fragment += htmlEscape(character);
+        column++;
+        atIndent = false;
       }
     }
     content.push(`<span style="color:${palette[role]}${weight}">${fragment}</span>`);

@@ -67,7 +67,7 @@ const identifier = /^[_\p{L}][_\p{L}\p{M}\p{N}]*$/u;
 const ruleLimit = 512;
 
 export function isDialect(value) {
-  return Object.hasOwn(dialects, value);
+  return typeof value === "string" && Object.hasOwn(dialects, value);
 }
 
 export function cleanRules(value) {
