@@ -9,13 +9,79 @@ on:
       - ".github/workflows/release.yml"
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the current version from main after validation
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
+  prepare:
+    name: Check release version and signing
+    runs-on: ubuntu-latest
+    outputs:
+      release_tag: ${{ steps.plan.outputs.release_tag }}
+      sign_mac: ${{ steps.plan.outputs.sign_mac }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Plan release
+        id: plan
+        env:
+          PUSH_BEFORE: ${{ github.event.before }}
+          MANUAL_PUBLISH: ${{ inputs.publish }}
+          MACOS_SIGNING_READY: >-
+            ${{ secrets.APPLE_CERTIFICATE != '' &&
+                secrets.APPLE_CERTIFICATE_PASSWORD != '' &&
+                secrets.APPLE_ID != '' &&
+                secrets.APPLE_PASSWORD != '' &&
+                secrets.APPLE_TEAM_ID != '' }}
+        run: |
+          version=$(node -p 'require("./desktop/src-tauri/tauri.conf.json").version')
+          rustVersion=$(sed -n 's/^version = "\([^"]*\)"$/\1/p' desktop/src-tauri/Cargo.toml)
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || "$version" != "$rustVersion" ]]; then
+            echo "::error::The Tauri and Rust versions must match."
+            exit 1
+          fi
+
+          tag="v$version"
+          notes="desktop/releases/$version.md"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            if [[ "$GITHUB_REF_NAME" != "$tag" ]]; then
+              echo "::error::The tag must match the desktop version."
+              exit 1
+            fi
+          elif [[ "$GITHUB_REF_NAME" != main ]]; then
+            exit 0
+          elif [[ "$MANUAL_PUBLISH" != true ]]; then
+            # adding the matching notes on main requests one public release
+            if [[ "$GITHUB_EVENT_NAME" != push ]] ||
+              ! git diff --diff-filter=A --name-only "$PUSH_BEFORE" "$GITHUB_SHA" -- "$notes" |
+              grep -Fxq "$notes"; then
+              exit 0
+            fi
+          fi
+
+          if [[ ! -s "$notes" ]]; then
+            echo "::error::Write the release notes in $notes before publishing."
+            exit 1
+          fi
+          echo "release_tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "sign_mac=$MACOS_SIGNING_READY" >> "$GITHUB_OUTPUT"
+          if [[ "$MACOS_SIGNING_READY" != true ]]; then
+            echo "The public release will include Windows and offline HTML. Mac installers will be tested separately."
+          fi
+
   build:
     name: Build ${{ matrix.label }}
+    needs: prepare
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -40,25 +106,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Check Apple release credentials
-        if: runner.os == 'macOS'
-        env:
-          MACOS_SIGNING_READY: >-
-            ${{ secrets.APPLE_CERTIFICATE != '' &&
-                secrets.APPLE_CERTIFICATE_PASSWORD != '' &&
-                secrets.APPLE_ID != '' &&
-                secrets.APPLE_PASSWORD != '' &&
-                secrets.APPLE_TEAM_ID != '' }}
-        run: |
-          if [ "$MACOS_SIGNING_READY" = true ]; then
-            echo "Mac release signing credentials are configured."
-          elif [ "$GITHUB_REF_TYPE" = tag ]; then
-            echo "::error::Mac release credentials are missing. See packaging/macos-signing.md."
-            exit 1
-          else
-            echo "Mac release signing credentials are missing. This is a test build."
-          fi
-
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -79,14 +126,14 @@ jobs:
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
       - name: Bundle test build or Windows installer
-        if: runner.os != 'macOS' || github.ref_type != 'tag'
+        if: runner.os != 'macOS' || needs.prepare.outputs.sign_mac != 'true'
         env:
           APPLE_SIGNING_IDENTITY: "-"
           TAURI_BUNDLER_DMG_IGNORE_CI: "true"
         run: npx --yes @tauri-apps/cli@2 build --bundles ${{ matrix.bundle }}
 
       - name: Sign the macOS app and disk image
-        if: runner.os == 'macOS' && github.ref_type == 'tag'
+        if: runner.os == 'macOS' && needs.prepare.outputs.sign_mac == 'true'
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -103,7 +150,7 @@ jobs:
           Copy-Item $installer.FullName "PseudocodePrettyPrint-${{ matrix.label }}.${{ matrix.extension }}"
 
       - name: Notarize and staple the macOS disk image
-        if: runner.os == 'macOS' && github.ref_type == 'tag'
+        if: runner.os == 'macOS' && needs.prepare.outputs.sign_mac == 'true'
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
@@ -115,28 +162,32 @@ jobs:
           xcrun stapler staple "$installer"
 
       - name: Verify installed app and icon
-        if: runner.os != 'macOS' || github.ref_type != 'tag'
+        if: runner.os != 'macOS' || needs.prepare.outputs.sign_mac != 'true'
         run: python tests/verify_installer.py PseudocodePrettyPrint-${{ matrix.label }}.${{ matrix.extension }}
 
       - name: Verify macOS installer and Gatekeeper acceptance
-        if: runner.os == 'macOS' && github.ref_type == 'tag'
+        if: runner.os == 'macOS' && needs.prepare.outputs.sign_mac == 'true'
         run: python tests/verify_installer.py --require-notarization PseudocodePrettyPrint-${{ matrix.label }}.dmg
 
       - uses: actions/upload-artifact@v4
         with:
-          name: app-${{ matrix.label }}
+          name: ${{ runner.os == 'macOS' && needs.prepare.outputs.sign_mac != 'true' && 'test-app' || 'app' }}-${{ matrix.label }}
           path: desktop/PseudocodePrettyPrint-${{ matrix.label }}.${{ matrix.extension }}
           if-no-files-found: error
 
   release:
     name: Publish release
-    if: startsWith(github.ref, 'refs/tags/')
-    needs: build
+    if: needs.prepare.outputs.release_tag != ''
+    needs: [prepare, build]
+    concurrency:
+      group: desktop-release-${{ needs.prepare.outputs.release_tag }}
     permissions:
       contents: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -152,9 +203,33 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+          SIGNED_MAC: ${{ needs.prepare.outputs.sign_mac }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          version="${RELEASE_TAG#v}"
+          notes="desktop/releases/$version.md"
+          test -s dist/PrettyPrint.html
+          test -s dist/PseudocodePrettyPrint-Windows-x64.exe
+          if [[ "$SIGNED_MAC" == true ]]; then
+            test -s dist/PseudocodePrettyPrint-macOS-arm64.dmg
+            test -s dist/PseudocodePrettyPrint-macOS-x86_64.dmg
+          elif compgen -G 'dist/*.dmg' >/dev/null; then
+            echo "::error::An unsigned Mac installer reached the release job."
+            exit 1
+          fi
+
+          if previous=$(git rev-parse --verify "refs/tags/$RELEASE_TAG^{commit}" 2>/dev/null) &&
+            [[ "$previous" != "$GITHUB_SHA" ]]; then
+            echo "::error::The release tag already points to a different commit."
+            exit 1
+          fi
+
+          if draft=$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [[ "$draft" == true ]]; then
+              gh release upload "$RELEASE_TAG" dist/* --clobber
+              gh release edit "$RELEASE_TAG" --draft=false --latest
+            fi
           else
-            gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes
+            gh release create "$RELEASE_TAG" dist/* --target "$GITHUB_SHA" --latest \
+              --title "Pseudocode PrettyPrint $version" --notes-file "$notes"
           fi

@@ -2,23 +2,34 @@
 
 ## Install
 
-[Open the browser editor](https://pseudocode-prettyprint.onrender.com/) to get started. For offline use, select **Download offline**, then open the downloaded `PrettyPrint.html` in Safari or another browser. The browser editor includes Cambridge, OCR and AQA highlighting, custom rules, draft recovery, formatted copy and RTF export.
+- **Use it in your browser.** [Open Pseudocode PrettyPrint](https://pseudocode-prettyprint.onrender.com/).
+- **Use it offline on Mac or Windows.** [Download PrettyPrint.html](https://github.com/james8464/Pseudocode-PrettyPrint/releases/latest/download/PrettyPrint.html) and open it in your browser. You can also select **Download offline** in the online editor.
+- **Install on Windows 10 or 11 (64-bit).** [Download the Windows installer](https://github.com/james8464/Pseudocode-PrettyPrint/releases/latest/download/PseudocodePrettyPrint-Windows-x64.exe), run it, then open **Pseudocode PrettyPrint** from the Start menu. The installer is unsigned.
 
-The [GitHub desktop installers](https://github.com/james8464/Pseudocode-PrettyPrint/releases/latest) are currently at v2.0.1. They include Cambridge highlighting and AI highlighting. The editor instructions below describe the browser edition and the current desktop source.
+## Format and copy pseudocode
 
-| Computer | Installer | What to do |
-| --- | --- | --- |
-| Mac with Apple silicon, macOS 13 or later | [Download for Apple silicon](https://github.com/james8464/Pseudocode-PrettyPrint/releases/latest/download/PseudocodePrettyPrint-macOS-arm64.dmg) | Open the disk image and drag **Pseudocode PrettyPrint** to **Applications**. |
-| Mac with an Intel processor, macOS 13 or later | [Download for Intel](https://github.com/james8464/Pseudocode-PrettyPrint/releases/latest/download/PseudocodePrettyPrint-macOS-x86_64.dmg) | Open the disk image and drag **Pseudocode PrettyPrint** to **Applications**. |
-| Windows 10 or 11, 64-bit | [Download for Windows](https://github.com/james8464/Pseudocode-PrettyPrint/releases/latest/download/PseudocodePrettyPrint-Windows-x64.exe) | Run the installer, then open **Pseudocode PrettyPrint** from the Start menu. |
+Paste or type in the **Pseudocode** pane, or select **Open…** to load a file. Use the menu in **Preview** to choose **Cambridge**, **OCR**, or **AQA**. Select **Example** to try the chosen dialect with sample code.
 
-Replacing an older Mac version? Quit it before dragging the new version to **Applications**. Mac installers through v2.0.1 are not notarised. If macOS blocks one, leave it closed and use a notarised release when available. The Windows installer is unsigned.
+![Editor showing pseudocode on the left, its highlighted preview on the right, and Copy Formatted in the toolbar](docs/screenshots/editor.png)
 
-## Use the app
+Select **Copy Formatted** to paste the highlighted text into a document. Select **Export RTF…** to download it as a formatted file. To save the original text, press **⌘S** on Mac or **Ctrl+S** on Windows.
 
-1. Paste or type pseudocode in the left pane, or select **Open** to load a file. Use the dialect selector above the preview to choose Cambridge, OCR or AQA.
-2. Select **Rules…** from a built-in dialect to create a rule set, or from a saved dialect to edit it. Saved rules match exact spelling and work offline.
-3. Select **Copy Formatted** and paste into Word, Pages or Google Docs. Select **Export RTF** to save a formatted file instead.
-4. To save the original pseudocode, press **⌘S** on Mac or **Ctrl+S** on Windows. If you close with unsaved text, you can restore or discard the local draft the next time you open the editor.
+## Create your own highlighting rules
 
-In the desktop app, select **AI Highlighting** to classify another dialect. Choose OpenAI, Anthropic or Google Gemini, enter your model ID and API key, then select **Highlight**. This sends your pseudocode to the selected provider and uses your key for that request only. If your version shows **Save AI rules…**, select it to review and reuse the classifications offline. Editing the text resets the temporary AI preview.
+Pick a base dialect, select **Rules…**, and give the rule set a name. Add identifiers beside their roles. Use the same spelling and capitalisation as your pseudocode. Select **Save rules** to apply the rule set and add it to the dialect menu.
+
+![Highlighting rules dialog showing a rule set named Class rules, based on AQA](docs/screenshots/rules.png)
+
+## Resume an unsaved draft
+
+When you reopen the editor, select **Restore** to continue a saved draft or **Discard draft** to start fresh. Drafts are stored locally in the app or browser where you edit.
+
+![Draft recovery dialog with Restore and Discard draft buttons](docs/screenshots/restore.png)
+
+## Highlight another dialect with AI
+
+In the Windows app, select **AI Highlighting…**. Choose OpenAI, Anthropic, or Google Gemini, enter your model ID and API key, then select **Highlight**. This sends your current pseudocode to the selected provider.
+
+![AI Highlighting dialog with fields for provider, model ID, and API key](docs/screenshots/ai.png)
+
+Select **Save AI rules…** to review and edit the suggested classifications. Once saved, the rules work offline. Editing the pseudocode clears the temporary AI preview.

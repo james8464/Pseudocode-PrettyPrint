@@ -18,13 +18,19 @@ Add these [GitHub Actions repository secrets](https://github.com/james8464/Pseud
 
 Keep the certificate, private key and passwords out of the repository.
 
-Update the version in `desktop/src-tauri/tauri.conf.json` and
-`desktop/src-tauri/Cargo.toml`, then push the matching version tag from `main`.
-The desktop release workflow signs both Mac
-apps and disk images, submits the disk images to Apple, and staples the tickets.
-It checks the ticket, Gatekeeper assessment and app launch before publishing
-either Mac installer. Download and open each release from GitHub on a clean Mac
-to verify the first-launch experience.
+Update the versions in `desktop/src-tauri/tauri.conf.json` and
+`desktop/src-tauri/Cargo.toml`. Add `desktop/releases/<version>.md` with the
+release notes. Adding that file on `main` requests a release. You can also
+run **Build desktop apps** on `main` with **publish** selected to retry a
+release, or push the matching version tag.
+
+With the secrets configured, the workflow signs the Mac apps and disk images,
+submits the disk images to Apple, and staples the tickets. It verifies the
+tickets, Gatekeeper assessment and app launch before publishing. Download and
+open the installers from GitHub on a clean Mac to check the first launch.
+
+Without the secrets, the workflow publishes the Windows installer and offline
+HTML. The Mac builds are available as test artifacts in GitHub Actions.
 
 - [Developer ID certificates](https://developer.apple.com/developer-id/)
 - [Apple’s distribution and notarisation guide](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution)

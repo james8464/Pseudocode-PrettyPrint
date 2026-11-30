@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.0
+
+- Added Cambridge, OCR and AQA presets, custom highlighting rules, and local
+  draft recovery to the desktop and browser editions.
+- Added review and offline reuse of AI classifications to the desktop app.
+- Improved rich clipboard output for indentation, line breaks and Unicode.
+- Published a browser editor and a standalone HTML download.
+
 ## 1.2.0
 
 ### Added
