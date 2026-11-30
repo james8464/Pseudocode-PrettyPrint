@@ -16,8 +16,9 @@ Replacing an older Mac version? Quit it before dragging the new version to **App
 
 ## Use the app
 
-1. Paste or type pseudocode in the left pane, or select **Open** to load a file. Cambridge-style highlighting appears in the right pane as you type.
-2. Select **Copy Formatted** and paste into Word, Pages, or another rich-text editor. Select **Export RTF** to save a formatted file instead.
-3. To save the original pseudocode as plain text, press **⌘S** on Mac or **Ctrl+S** on Windows.
+1. Paste or type pseudocode in the left pane, or select **Open** to load a file. Use the dialect selector above the preview to choose Cambridge, OCR or AQA.
+2. Select **Rules…** from a built-in dialect to create a rule set, or from a saved dialect to edit it. Saved rules match exact spelling and work offline.
+3. Select **Copy Formatted** and paste into Word, Pages or Google Docs. Select **Export RTF** to save a formatted file instead.
+4. To save the original pseudocode, press **⌘S** on Mac or **Ctrl+S** on Windows. If you close with unsaved text, you can restore or discard the local draft the next time you open the editor.
 
-For another pseudocode dialect, select **AI Highlighting**. Choose OpenAI, Anthropic, or Google Gemini, enter your model ID and API key, then select **Highlight**. This sends your pseudocode to the selected provider and uses your key for that request only. Editing the text switches the preview back to Cambridge highlighting.
+For another pseudocode dialect, select **AI Highlighting**. Choose OpenAI, Anthropic, or Google Gemini, enter your model ID and API key, then select **Highlight**. This sends your pseudocode to the selected provider and uses your key for that request only. Select **Save AI rules…** to review and reuse the classifications offline. Editing the text resets the temporary AI preview to your selected dialect.

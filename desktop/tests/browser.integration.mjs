@@ -96,7 +96,7 @@ test("formatted clipboard HTML pastes with color, indentation and Unicode", asyn
   const source = 'IF ready THEN\n\tOUTPUT "α ← 😀 & <"\nENDIF';
   await page.locator("#source").fill(source);
   await page.locator("#copy").click();
-  await page.getByRole("status").getByText("Copied formatted text").waitFor();
+  await page.getByText("Copied formatted text", { exact: true }).waitFor();
 
   // check the actual clipboard and a rich-text paste target
   const plain = await page.evaluate(() => navigator.clipboard.readText());
