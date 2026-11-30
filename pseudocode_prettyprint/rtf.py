@@ -11,7 +11,7 @@ from pseudocode_prettyprint.constants import COLOURS, Colour
 from pseudocode_prettyprint.highlight import HighlightedToken, highlight_tokens
 from pseudocode_prettyprint.tokeniser import Token
 
-# RTF colours are 1-indexed; colour 0 is "auto"
+# reserve colour zero for the automatic RTF colour
 _CF: dict[Colour, int] = {colour: index + 1 for index, colour in enumerate(COLOURS)}
 
 _RTF_FOOTER = "}\n"

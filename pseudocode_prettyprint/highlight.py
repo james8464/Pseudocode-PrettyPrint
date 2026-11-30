@@ -98,7 +98,7 @@ def highlight_tokens(tokens: Sequence[Token]) -> tuple[HighlightedToken, ...]:
 
         if kind is TokenKind.WS:
             # a dot cannot continue a member chain across whitespace, and
-            # CALL/IMPORT do not continue across a line break
+            # reset call and import handling at the end of the line
             after_dot = False
             if "\n" in text:
                 after_call_kw = False
