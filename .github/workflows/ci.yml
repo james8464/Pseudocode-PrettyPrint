@@ -47,8 +47,17 @@ jobs:
           node-version: "24"
       - run: npm test
         working-directory: desktop
+      - name: Install integration test browser
+        working-directory: desktop
+        run: |
+          npm install --no-save --package-lock=false playwright@1.58.2
+          npx playwright install --with-deps chromium
+      - name: Test the offline file, draft recovery, saved rules and clipboard
+        run: node --test tests/browser.integration.mjs
+        working-directory: desktop
       - run: node desktop/scripts/build-browser.mjs PrettyPrint.html
       - uses: actions/upload-artifact@v4
         with:
           name: PrettyPrint-browser
           path: PrettyPrint.html
+

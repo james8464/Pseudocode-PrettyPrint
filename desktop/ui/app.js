@@ -1,4 +1,6 @@
 import { example, format, toHtml, toRtf } from "./format.js";
+import { cleanRules, dialects, isDialect, parseRules, readableRules } from "./dialects.js";
+import { discardDraft, loadDraft, loadSettings, newLocalId, saveDraft, saveSettings, sourceLimit } from "./workspace.js";
 
 const get = id => document.getElementById(id);
 const invoke = globalThis.__TAURI__?.core?.invoke;
@@ -9,7 +11,14 @@ const maxPreview = 120_000;
 let sourceName = "";
 let initialExample = true;
 let saved = example;
-let classes = null;
+let aiRules = null;
+let draftTimer;
+let ownsDraft = false;
+const draftOwner = newLocalId();
+let editingProfile = null;
+let pendingDraft = loadDraft();
+const settings = loadSettings();
+const dialectSelect = get("dialect");
 let aiPending = false;
 let revision = 0;
 let rendered = null;
@@ -24,8 +33,35 @@ let displayedPreview = false;
 const sourceLines = get("source-lines");
 const previewLines = get("preview-lines");
 
-source.value = example;
+function selectedProfile() {
+  return settings.profiles.find(profile => profile.id === settings.dialect);
+}
+
+function baseDialect() {
+  return selectedProfile()?.base ?? settings.dialect;
+}
+
+function updateDialectOptions() {
+  const options = Object.entries(dialects)
+    .filter(([id]) => id !== "general" || settings.dialect === "general")
+    .map(([id, dialect]) => new Option(dialect.name, id));
+  for (const profile of settings.profiles) {
+    options.push(new Option(profile.name, profile.id));
+  }
+  dialectSelect.replaceChildren(...options);
+  dialectSelect.value = settings.dialect;
+}
+
+function currentExample() {
+  return dialects[baseDialect()].example || example;
+}
+
+updateDialectOptions();
+source.value = currentExample();
+saved = source.value;
 get("ai").hidden = !invoke;
+const hosted = /^(https?:)$/.test(globalThis.location?.protocol ?? "");
+get("offline-download").hidden = !hosted || Boolean(invoke);
 try {
   get("wrap").checked = localStorage.getItem("wrap") === "true";
 } catch {
@@ -76,7 +112,9 @@ function refresh() {
   const empty = !text.trim();
   const oversized = text.length > maxPreview;
   const scroll = [preview.scrollLeft, preview.scrollTop];
-  rendered = empty || oversized ? null : format(text, classes);
+  const savedRules = selectedProfile()?.rules ?? null;
+  const activeRules = aiRules ? { ...savedRules, ...aiRules } : savedRules;
+  rendered = empty || oversized ? null : format(text, activeRules, baseDialect());
   const fragment = document.createDocumentFragment();
   for (const { text, role } of rendered?.runs ?? []) {
     if (role === "plain") fragment.append(document.createTextNode(text));
@@ -111,8 +149,8 @@ function refresh() {
   get("clear").disabled = !text;
   get("ai").disabled = empty || aiPending || text.length > 12_000;
   get("ai").title = text.length > 12_000 ? "AI accepts up to 12,000 characters" : "";
-  get("mode").hidden = !classes;
-  get("dialect").textContent = classes ? "AI Highlighting" : "Cambridge";
+  get("mode").hidden = !aiRules;
+  get("save-ai-rules").hidden = !aiRules;
   get("file-name").textContent = sourceName || "Untitled";
   get("document-state").textContent = initialExample ? "Example" : (text === saved ? "" : "Edited");
   if (oversized) status("Live preview is limited to 120,000 characters.", true);
@@ -121,16 +159,40 @@ function refresh() {
   updatePosition();
 }
 
+function persistDraft() {
+  clearTimeout(draftTimer);
+  if (pendingDraft) return true;
+
+  if (source.value !== saved) {
+    ownsDraft = saveDraft({
+      owner: draftOwner,
+      text: source.value,
+      name: sourceName,
+      dialect: settings.dialect,
+    });
+    return ownsDraft;
+  }
+
+  if (ownsDraft) {
+    const removed = discardDraft(draftOwner);
+    if (removed) ownsDraft = false;
+    return removed;
+  }
+
+  return true;
+}
+
 function setSource(text, name = "", isExample = false) {
   source.value = text;
   sourceName = name;
   initialExample = isExample;
   saved = source.value;
-  classes = null;
+  aiRules = null;
   revision++;
   source.setSelectionRange(0, 0);
   source.scrollTop = 0;
   preview.scrollTop = 0;
+  persistDraft();
   refresh();
 }
 
@@ -141,7 +203,9 @@ function canReplace() {
 function changed() {
   revision++;
   initialExample = false;
-  classes = null;
+  aiRules = null;
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(persistDraft, 250);
   clearTimeout(refreshTimer);
   if (source.value.length > 10_000) {
     refreshTimer = setTimeout(refresh, 100);
@@ -173,7 +237,7 @@ get("file-picker").addEventListener("change", async event => {
   if (file) {
     try {
       const utf8 = new TextDecoder("utf-8", { fatal: true });
-      if (file.size > 2_000_000) throw new Error("Choose a file smaller than 2 MB.");
+      if (file.size > sourceLimit) throw new Error("Choose a file smaller than 2 MB.");
       setSource(utf8.decode(await file.arrayBuffer()), file.name);
     } catch (error) {
       status(error instanceof TypeError ? "The file is not valid UTF-8." : error.message, true);
@@ -182,7 +246,7 @@ get("file-picker").addEventListener("change", async event => {
   event.target.value = "";
 });
 get("example").addEventListener("click", () => {
-  if (canReplace()) setSource(example, "", true);
+  if (canReplace()) setSource(currentExample(), "", true);
 });
 get("clear").addEventListener("click", () => {
   if (canReplace()) {
@@ -216,8 +280,10 @@ async function save(rich) {
     }
     if (!rich) {
       saved = text;
+      clearTimeout(draftTimer);
       initialExample = false;
       sourceName = name;
+      persistDraft();
       get("file-name").textContent = name;
       get("document-state").textContent = source.value === saved ? "" : "Edited";
     }
@@ -283,7 +349,7 @@ get("cancel").addEventListener("click", () => dialog.close());
 dialog.addEventListener("close", () => { get("key").value = ""; });
 get("mode").addEventListener("click", () => {
   revision++;
-  classes = null;
+  aiRules = null;
   refresh();
 });
 get("ai-form").addEventListener("submit", async event => {
@@ -302,12 +368,17 @@ get("ai-form").addEventListener("submit", async event => {
   try {
     const response = await invoke("classify", { provider, model, key, text });
     if (atStart !== revision) {
-      status("The pseudocode changed. Run AI Highlighting again.");
-    } else if (Object.keys(response).length) {
-      classes = response;
+      status("The text or dialect changed. Run AI Highlighting again.");
+    } else {
+      aiRules = cleanRules(response);
+      if (!Object.keys(aiRules).length) {
+        aiRules = null;
+        status("The provider returned no usable highlights.", true);
+        return;
+      }
       refresh();
       status("AI highlighting applied");
-    } else status("The provider returned no usable highlights.", true);
+    }
   } catch (error) {
     if (atStart === revision) status(String(error), true);
   } finally {
@@ -330,7 +401,126 @@ document.addEventListener("keydown", event => {
   }
 });
 
+globalThis.addEventListener("pagehide", persistDraft);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") persistDraft();
+});
 globalThis.addEventListener("beforeunload", event => {
-  if (source.value !== saved) event.preventDefault();
+  if (!persistDraft() && source.value !== saved) {
+    event.preventDefault();
+    event.returnValue = "";
+  }
 });
 refresh();
+if (pendingDraft) get("draft-dialog").showModal();
+
+// a changed dialect invalidates an in-flight provider result
+function applyDialect(dialect) {
+  settings.dialect = dialect;
+  revision++;
+  aiRules = null;
+  updateDialectOptions();
+  const savedSettings = saveSettings(settings);
+  persistDraft();
+  refresh();
+  if (!savedSettings) status("Local storage is unavailable. Changes last for this session.", true);
+  return savedSettings;
+}
+
+dialectSelect.addEventListener("change", () => {
+  const showExample = initialExample;
+  applyDialect(dialectSelect.value);
+  if (showExample) setSource(currentExample(), "", true);
+});
+
+const rulesDialog = get("rules-dialog");
+const rulesBase = get("rules-base");
+rulesBase.replaceChildren(...Object.entries(dialects).map(
+  ([id, dialect]) => new Option(dialect.name, id),
+));
+
+function openRules(fromAi) {
+  editingProfile = fromAi ? null : selectedProfile() ?? null;
+  get("rules-title").textContent = fromAi ? "Review AI rules" : "Highlighting rules";
+  get("rules-name").value = editingProfile?.name ?? "";
+  rulesBase.value = editingProfile?.base ?? (fromAi ? baseDialect() : "general");
+  const rules = fromAi ? { ...selectedProfile()?.rules, ...aiRules } : editingProfile?.rules;
+  get("rules-text").value = readableRules(rules ?? {});
+  get("rules-error").hidden = true;
+  get("delete-rules").hidden = !editingProfile;
+  rulesDialog.showModal();
+  get("rules-name").focus();
+}
+
+get("rules").addEventListener("click", () => openRules(false));
+get("save-ai-rules").addEventListener("click", () => openRules(true));
+get("cancel-rules").addEventListener("click", () => rulesDialog.close());
+get("rules-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const name = get("rules-name").value.trim();
+  const errorLabel = get("rules-error");
+  try {
+    if (!name) throw new Error("Enter a name for these rules.");
+    if (settings.profiles.some(profile =>
+      profile.id !== editingProfile?.id && profile.name.toLowerCase() === name.toLowerCase(),
+    )) throw new Error("A saved rule set already has that name.");
+    if (!editingProfile && settings.profiles.length >= 24) {
+      throw new Error("Delete a rule set before adding another.");
+    }
+
+    const profile = {
+      id: editingProfile?.id ?? `saved:${newLocalId()}`,
+      name,
+      base: rulesBase.value,
+      rules: parseRules(get("rules-text").value),
+    };
+    const index = settings.profiles.findIndex(item => item.id === profile.id);
+    if (index === -1) {
+      settings.profiles.push(profile);
+    } else {
+      settings.profiles[index] = profile;
+    }
+
+    rulesDialog.close();
+    if (applyDialect(profile.id)) status(`Saved highlighting rules for ${name}`);
+  } catch (error) {
+    errorLabel.textContent = error.message;
+    errorLabel.hidden = false;
+  }
+});
+
+get("delete-rules").addEventListener("click", () => {
+  if (!editingProfile || !window.confirm(`Delete the “${editingProfile.name}” rules?`)) return;
+  settings.profiles = settings.profiles.filter(profile => profile.id !== editingProfile.id);
+  rulesDialog.close();
+  applyDialect(editingProfile.base);
+});
+
+const draftDialog = get("draft-dialog");
+draftDialog.addEventListener("cancel", event => event.preventDefault());
+get("restore-draft").addEventListener("click", () => {
+  const draft = pendingDraft;
+  pendingDraft = null;
+  ownsDraft = true;
+  draftDialog.close();
+
+  if (isDialect(draft.dialect) || settings.profiles.some(profile => profile.id === draft.dialect)) {
+    settings.dialect = draft.dialect;
+    updateDialectOptions();
+  }
+  source.value = draft.text;
+  sourceName = draft.name;
+  initialExample = false;
+  saved = null;
+  persistDraft();
+  refresh();
+  status("Unsaved draft restored");
+  source.focus();
+});
+
+get("discard-draft").addEventListener("click", () => {
+  const { owner } = pendingDraft;
+  pendingDraft = null;
+  discardDraft(owner);
+  draftDialog.close();
+});

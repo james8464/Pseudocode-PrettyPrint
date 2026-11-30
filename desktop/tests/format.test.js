@@ -58,3 +58,31 @@ test("handles a long unfinished block comment in AI mode without rescanning it",
   assert.equal(result.runs.at(-1).role, "comment");
   assert.equal(result.runs.map(run => run.text).join(""), source);
 });
+
+test("OCR and AQA apply their own keywords, comments and declaration names", () => {
+  const ocr = "elseif answer != 'no' then\n    print(answer)\nendif";
+  const aqa = "# Class sample\nSUBROUTINE Draw()\n    OUTPUT '✓'\nENDSUBROUTINE";
+  for (const [text, dialect] of [[ocr, "ocr"], [aqa, "aqa"]]) {
+    const result = format(text, null, dialect);
+    assert.equal(result.runs.map(run => run.text).join(""), text);
+    assert.equal(result.warnings, 0);
+    assert(result.runs.some(run => run.role === "string"));
+  }
+  assert(format(ocr, null, "ocr").runs.some(run => run.text === "elseif" && run.role === "keyword"));
+  assert(format(aqa, null, "aqa").runs.some(run => run.text === "Draw" && run.role === "callable"));
+  assert(format(aqa, null, "aqa").runs.some(run => run.text === "# Class sample" && run.role === "comment"));
+  assert(!format("elseif", null, "cambridge").runs.some(run => run.role === "keyword"));
+});
+
+test("HTML survives whitespace collapsing in document editors", () => {
+  const source = '  OUTPUT "<&😀"\r\n\tOUTPUT "x"\n\n  RETURN';
+  const { runs } = format(source);
+  const html = toHtml(runs);
+  assert.equal(runs.map(run => run.text).join(""), source);
+  assert.match(html, /&nbsp;&nbsp;<\/span><span[^>]*>OUTPUT/);
+  assert.match(html, /<br>&nbsp;&nbsp;&nbsp;&nbsp;<\/span>/);
+  assert.match(html, /<br><br>&nbsp;&nbsp;/);
+  assert.match(html, /&lt;&amp;😀/);
+  assert.match(html, /color:#a83596;font-weight:bold/);
+  assert(!html.includes("<pre"));
+});

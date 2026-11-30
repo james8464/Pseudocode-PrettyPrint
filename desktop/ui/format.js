@@ -1,12 +1,6 @@
-const keywords = new Set(`AND APPEND ARRAY ASC BOOLEAN BYREF BYVAL CALL CASE OF CHAR CHR
-CLASS CLOSEFILE CONSTANT DATE DECLARE DIV ELSE ENDCASE ENDCLASS ENDFUNCTION ENDIF
-ENDPROCEDURE ENDTYPE ENDWHILE EOF FALSE FOR TO STEP FUNCTION GETRECORD IF INHERITS IMPORT
-INPUT INT INTEGER IS_NUM LCASE LEFT LENGTH MID MOD NEXT NEW NOT NUM_TO_STR OPENFILE OR
-OTHERWISE OUTPUT PRINT PROCEDURE PRIVATE PUBLIC PUTRECORD RAND READ READFILE REAL REPEAT
-RETURN RETURNS RIGHT SEEK STRING STR_TO_NUM SUPER THEN TRUE TYPE UCASE UNTIL WHILE WRITE
-WRITEFILE`.split(/\s+/));
-const declarations = new Set(["PROCEDURE", "FUNCTION", "TYPE", "CLASS", "NEW", "INHERITS"]);
-const overrideRoles = new Set(["keyword", "callable", "member", "plain"]);
+import { dialects, isDialect, roles } from "./dialects.js";
+
+const overrideRoles = new Set(roles);
 export const palette = {
   plain: "#262626", keyword: "#a83596", callable: "#7646ab", string: "#be2923",
   comment: "#646875", number: "#304dbc", member: "#007299",
@@ -56,13 +50,15 @@ function tokenize(source, assisted) {
   return tokens;
 }
 
-export function format(source, classes = null) {
-  const tokens = tokenize(source, classes !== null);
+export function format(source, classes = null, dialect = "cambridge") {
+  const preset = isDialect(dialect) ? dialects[dialect] : dialects.cambridge;
+  const assisted = classes !== null || dialect !== "cambridge";
+  const tokens = tokenize(source, assisted);
   const known = new Set();
   let preceding;
   for (const token of tokens) {
     if (token.kind === "space") continue;
-    if (token.kind === "word" && declarations.has(preceding?.upper)) {
+    if (token.kind === "word" && preset.declarations.has(preceding?.upper)) {
       known.add(token.upper);
     }
     preceding = token;
@@ -80,7 +76,7 @@ export function format(source, classes = null) {
     } else if (kind === "word") {
       const override = classes && Object.hasOwn(classes, text) && classes[text];
       if (overrideRoles.has(override)) role = override;
-      else if (keywords.has(upper)) role = "keyword";
+      else if (preset.keywords.has(upper)) role = "keyword";
       else if (previous?.text === ".") role = "member";
       else if (previous?.upper !== "IMPORT") {
         if (previous?.upper === "CALL" || known.has(upper)) role = "callable";
@@ -92,7 +88,7 @@ export function format(source, classes = null) {
       }
     } else if (kind === "number") {
       role = "number";
-    } else if (!classes && kind === "other" && !/[<>+*=\/()[\]{},:.&←-]/u.test(text)) {
+    } else if (!assisted && kind === "other" && !/[<>+*=\/()[\]{},:.&←-]/u.test(text)) {
       warnings++;
       if (!firstWarning) {
         const line = source.slice(0, offset).split(/\r\n?|\n/).length;
@@ -116,11 +112,38 @@ function htmlEscape(text) {
 }
 
 export function toHtml(runs) {
-  const content = runs.map(({ text, role }) => {
+  const content = [];
+  let column = 0;
+  let pendingCarriageReturn = false;
+
+  for (const { text, role } of runs) {
     const weight = role === "keyword" || role === "callable" ? ";font-weight:bold" : "";
-    return `<span style="color:${palette[role]}${weight}">${htmlEscape(text)}</span>`;
-  }).join("");
-  return `<pre style="font:12pt Menlo,Consolas,monospace;white-space:pre;tab-size:4">${content}</pre>`;
+    let fragment = "";
+    for (const character of text) {
+      // office editors can drop white-space styles, so keep spacing in the markup
+      if (character === "\n" && pendingCarriageReturn) {
+        pendingCarriageReturn = false;
+        continue;
+      }
+
+      pendingCarriageReturn = character === "\r";
+      if (pendingCarriageReturn || character === "\n") {
+        fragment += "<br>";
+        column = 0;
+      } else if (character === "\t") {
+        const spaces = 4 - column % 4;
+        fragment += "&nbsp;".repeat(spaces);
+        column += spaces;
+      } else {
+        fragment += character === " " ? "&nbsp;" : htmlEscape(character);
+        column++;
+      }
+    }
+    content.push(`<span style="color:${palette[role]}${weight}">${fragment}</span>`);
+  }
+
+  const font = "Menlo,Consolas,'Courier New',monospace";
+  return `<div style="font-family:${font};font-size:12pt">${content.join("")}</div>`;
 }
 
 const rtfSpecial = /\r\n|[\\{}\x00-\x1f\x7f-\uffff]/g;

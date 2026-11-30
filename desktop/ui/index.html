@@ -36,8 +36,13 @@
       <section class="pane preview-pane" aria-labelledby="preview-title">
         <header class="pane-header">
           <h2 id="preview-title">Preview</h2>
-          <button class="quiet mode" id="mode" type="button" hidden>Use Cambridge</button>
-          <span id="dialect" class="dialect">Cambridge</span>
+          <div class="dialect-controls">
+            <label class="sr-only" for="dialect">Pseudocode dialect</label>
+            <select id="dialect"></select>
+            <button class="quiet" id="rules" type="button">Rules…</button>
+            <button class="quiet" id="save-ai-rules" type="button" hidden>Save AI rules…</button>
+            <button class="quiet" id="mode" type="button" hidden>Reset AI</button>
+          </div>
         </header>
         <div class="preview-body">
           <div id="preview-lines" aria-hidden="true" class="gutter"></div>
@@ -52,6 +57,7 @@
     <footer class="statusbar">
       <div class="status" role="status" id="status">Ready</div>
       <div class="view-options">
+        <a id="offline-download" href="./PrettyPrint.html" download hidden>Download offline</a>
         <label class="wrap"><input id="wrap" type="checkbox"> Wrap lines</label>
         <span id="position" aria-label="Cursor position">Ln 1, Col 1</span>
       </div>
@@ -73,6 +79,32 @@
         <button class="primary" type="submit">Highlight</button>
       </div>
     </form>
+  </dialog>
+  <dialog id="rules-dialog" aria-labelledby="rules-title">
+    <form id="rules-form">
+      <h2 id="rules-title">Highlighting rules</h2>
+      <p>List identifiers after each role. Rules match exact spelling and apply offline.</p>
+      <label for="rules-name">Name</label>
+      <input id="rules-name" type="text" maxlength="60" required>
+      <label for="rules-base">Base dialect</label>
+      <select id="rules-base"></select>
+      <label for="rules-text">Rules</label>
+      <textarea id="rules-text" rows="6" spellcheck="false"></textarea>
+      <p id="rules-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button id="delete-rules" class="quiet" type="button" hidden>Delete</button>
+        <button id="cancel-rules" type="button">Cancel</button>
+        <button class="primary" type="submit">Save rules</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="draft-dialog" aria-labelledby="draft-title">
+    <h2 id="draft-title">Restore unsaved pseudocode?</h2>
+    <p>A draft was saved on this device.</p>
+    <div class="dialog-actions">
+      <button id="discard-draft" type="button">Discard draft</button>
+      <button id="restore-draft" class="primary" type="button" autofocus>Restore</button>
+    </div>
   </dialog>
   <input type="file" id="file-picker" hidden accept=".txt,.pseudo,.pseudocode,.psc,text/plain">
 </body>

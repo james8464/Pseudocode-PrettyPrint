@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { cleanRules, parseRules, readableRules } from "../ui/dialects.js";
+import { loadDraft, loadSettings, saveDraft, saveSettings, sourceLimit } from "../ui/workspace.js";
+import { format } from "../ui/format.js";
+
+test("round trips editable rules and accepts only supported roles", () => {
+  const original = { loopUntil: "keyword", Résumé: "callable", value: "plain" };
+  assert.deepEqual(parseRules(readableRules(original)), original);
+  assert.deepEqual(cleanRules({ ...original, "<script>": "keyword", bad: "#00ff00" }), original);
+  assert.throws(() => parseRules("keyword: x\nplain: x"), /more than one role/);
+  assert.throws(() => parseRules("green: x"), /role/);
+  assert.throws(() => parseRules("keyword: x<>"), /invalid identifier/);
+  const result = format("loopUntil loopuntil Résumé value", original, "general");
+  assert(result.runs.some(run => run.text === "loopUntil" && run.role === "keyword"));
+  assert(!result.runs.some(run => run.text === "loopuntil" && run.role === "keyword"));
+});
+
+test("keeps drafts and reusable rules local and tolerates damaged preferences", () => {
+  const values = new Map();
+  globalThis.localStorage = {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: key => values.delete(key),
+  };
+  const settings = {
+    dialect: "saved:class",
+    profiles: [{ id: "saved:class", name: "Class", base: "aqa", rules: { custom: "keyword" } }],
+  };
+  const draft = { name: "sample.txt", text: "WRITE something", dialect: settings.dialect };
+  assert(saveSettings(settings));
+  assert(saveDraft(draft));
+  assert.deepEqual(loadSettings(), settings);
+  assert.deepEqual(loadDraft(), draft);
+  assert(!saveDraft({ ...draft, text: "a".repeat(sourceLimit + 1) }));
+  assert.deepEqual(loadDraft(), draft);
+  values.set("prettyprint.settings.v1", "{");
+  assert.equal(loadSettings().dialect, "cambridge");
+  assert(saveDraft(null));
+  assert.equal(loadDraft(), null);
+});

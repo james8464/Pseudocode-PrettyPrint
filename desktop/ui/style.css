@@ -164,3 +164,31 @@ dialog select, dialog input {
   .workspace { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
   .preview-pane { border-left: 0; border-top: 1px solid var(--hairline); }
 }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+.dialect-controls { display: flex; gap: 4px; align-items: center; min-width: 0; }
+.dialect-controls select {
+  max-width: 132px; min-width: 0; border: 1px solid var(--edge);
+  border-radius: 6px; padding: 4px; color: var(--ink); background: var(--surface);
+}
+#rules-text {
+  resize: vertical; min-height: 110px; max-height: 260px; height: auto;
+  width: 100%; padding: 8px; border: 1px solid var(--edge); border-radius: 7px;
+  background: var(--surface); color: var(--ink); white-space: pre-wrap;
+}
+#rules-text:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+#rules-error { color: var(--error); margin: 8px 0 0; }
+#delete-rules { margin-right: auto; }
+@media (max-width: 760px) {
+  .dialect-controls select { max-width: 95px; }
+  .dialect-controls .quiet { padding-inline: 4px; }
+}
+
+#offline-download { color: var(--accent); white-space: nowrap; }
+@media (max-width: 640px) {
+  .toolbar { flex-wrap: wrap; }
+  .view-options { gap: 8px; flex-wrap: wrap; justify-content: end; }
+}
