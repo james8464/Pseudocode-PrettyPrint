@@ -178,15 +178,22 @@ test("imports and exports rules and copies a grayscale excerpt", async () => {
 });
 
 test("measures large paste and edit preview latency", async () => {
-  const context = await browser.newContext();
+  const context = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
   const page = await context.newPage();
   await page.goto(url);
   const source = page.locator("#source");
   const text = 'IF ready THEN\n    OUTPUT "α ← 😀"\nENDIF\n'.repeat(2800);
+  await page.evaluate(value => navigator.clipboard.writeText(value), text);
+  await source.focus();
+  await source.press("Control+A");
+  const measurements = [
+    { value: text, input: () => source.press("Control+V") },
+    { value: text + "OUTPUT 8", input: () => page.keyboard.insertText("OUTPUT 8") },
+  ];
   const timings = [];
-  for (const value of [text, text + "OUTPUT 8"]) {
+  for (const { value, input } of measurements) {
     const start = performance.now();
-    await source.fill(value);
+    await input();
     await page.waitForFunction(expected => document.querySelector("#preview").textContent.startsWith(expected) &&
       document.querySelector("#preview").textContent.trimEnd().length === expected.trimEnd().length, value);
     timings.push(Math.round(performance.now() - start));

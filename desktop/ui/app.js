@@ -495,12 +495,12 @@ rulePicker.addEventListener("change", async () => {
     get("delete-rules").hidden = true;
     errorLabel.hidden = true;
   } catch (error) {
-    errorLabel.textContent = error.message;
+    errorLabel.textContent = error.message ?? String(error);
     errorLabel.hidden = false;
   }
 });
 
-get("export-rules").addEventListener("click", () => {
+get("export-rules").addEventListener("click", async () => {
   const errorLabel = get("rules-error");
   try {
     const name = get("rules-name").value.trim();
@@ -511,10 +511,16 @@ get("export-rules").addEventListener("click", () => {
       base: rulesBase.value,
       rules: parseRules(get("rules-text").value),
     };
-    download(JSON.stringify(profile, null, 2), "PrettyPrint-rules.json", "application/json");
+    const text = JSON.stringify(profile, null, 2);
+    const fileName = "PrettyPrint-rules.json";
+    if (invoke) {
+      await invoke("save_file", { name: fileName, text, rich: false, ruleFile: true });
+    } else {
+      download(text, fileName, "application/json");
+    }
     errorLabel.hidden = true;
   } catch (error) {
-    errorLabel.textContent = error.message;
+    errorLabel.textContent = error.message ?? String(error);
     errorLabel.hidden = false;
   }
 });
@@ -548,7 +554,7 @@ get("rules-form").addEventListener("submit", event => {
     rulesDialog.close();
     if (applyDialect(profile.id)) status(`Saved highlighting rules for ${name}`);
   } catch (error) {
-    errorLabel.textContent = error.message;
+    errorLabel.textContent = error.message ?? String(error);
     errorLabel.hidden = false;
   }
 });

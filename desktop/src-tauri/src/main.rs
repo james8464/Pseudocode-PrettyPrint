@@ -50,8 +50,15 @@ async fn open_source() -> Result<Option<SourceFile>, String> {
 }
 
 #[tauri::command]
-async fn save_file(name: String, text: String, rich: bool) -> Result<Option<String>, String> {
-    let (title, filter, extension) = if rich {
+async fn save_file(
+    name: String,
+    text: String,
+    rich: bool,
+    rule_file: Option<bool>,
+) -> Result<Option<String>, String> {
+    let (title, filter, extension) = if rule_file == Some(true) {
+        ("Export Highlighting Rules", "PrettyPrint rules", "json")
+    } else if rich {
         ("Export RTF", "Rich Text Format", "rtf")
     } else {
         ("Save Pseudocode", "Text", "txt")
