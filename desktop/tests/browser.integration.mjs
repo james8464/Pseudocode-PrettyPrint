@@ -194,10 +194,11 @@ test("measures large paste and edit preview latency", async () => {
   for (const { value, input } of measurements) {
     const start = performance.now();
     await input();
+    const inputMs = Math.round(performance.now() - start);
     await page.waitForFunction(expected => document.querySelector("#preview").textContent.startsWith(expected) &&
       document.querySelector("#preview").textContent.trimEnd().length === expected.trimEnd().length, value);
-    timings.push(Math.round(performance.now() - start));
+    timings.push(`${Math.round(performance.now() - start)} ms (${inputMs} ms input dispatch)`);
   }
-  console.info(`Preview at ${text.length} characters: paste ${timings[0]} ms, edit ${timings[1]} ms`);
+  console.info(`Preview at ${text.length} characters: paste ${timings[0]}, edit ${timings[1]}`);
   await context.close();
 });

@@ -30,6 +30,7 @@ let indexedSource;
 let lineStarts = [0];
 let displayedLineCount = 0;
 let displayedPreview = false;
+let previewRuns = [];
 
 const sourceLines = get("source-lines");
 const previewLines = get("preview-lines");
@@ -106,18 +107,31 @@ function updatePosition() {
   get("position").textContent = `Ln ${low + 1}, Col ${column}`;
 }
 
-function refresh() {
-  clearTimeout(refreshTimer);
-  const text = source.value;
-  renderedSource = text;
-  const empty = !text.trim();
-  const oversized = text.length > maxPreview;
-  const scroll = [preview.scrollLeft, preview.scrollTop];
-  const savedRules = selectedProfile()?.rules ?? null;
-  const activeRules = aiRules ? { ...savedRules, ...aiRules } : savedRules;
-  rendered = empty || oversized ? null : format(text, activeRules, baseDialect());
+function updatePreview(previousRuns, nextRuns) {
+  // keep existing nodes around the changed range
+  let start = 0;
+  let previousEnd = previousRuns.length;
+  let nextEnd = nextRuns.length;
+  const matches = (left, right) => left?.text === right?.text && left?.role === right?.role;
+  while (start < previousEnd && start < nextEnd && matches(previousRuns[start], nextRuns[start])) {
+    start++;
+  }
+  while (previousEnd > start && nextEnd > start &&
+      matches(previousRuns[previousEnd - 1], nextRuns[nextEnd - 1])) {
+    previousEnd--;
+    nextEnd--;
+  }
+
+  const children = preview.childNodes;
+  if (previousEnd > start) {
+    const range = document.createRange();
+    range.setStartBefore(children[start]);
+    range.setEndAfter(children[previousEnd - 1]);
+    range.deleteContents();
+  }
+  if (nextEnd === start) return;
   const fragment = document.createDocumentFragment();
-  for (const { text, role } of rendered?.runs ?? []) {
+  for (const { text, role } of nextRuns.slice(start, nextEnd)) {
     if (role === "plain") fragment.append(document.createTextNode(text));
     else {
       const part = document.createElement("span");
@@ -126,8 +140,25 @@ function refresh() {
       fragment.append(part);
     }
   }
-  if (rendered && text.endsWith("\n")) fragment.append("\n");
-  preview.replaceChildren(fragment);
+  preview.insertBefore(fragment, children[start] ?? null);
+}
+
+function refresh() {
+  clearTimeout(refreshTimer);
+  const text = source.value;
+  const previousRuns = previewRuns;
+  renderedSource = text;
+  const empty = !text.trim();
+  const oversized = text.length > maxPreview;
+  const scroll = [preview.scrollLeft, preview.scrollTop];
+  const savedRules = selectedProfile()?.rules ?? null;
+  const activeRules = aiRules ? { ...savedRules, ...aiRules } : savedRules;
+  rendered = empty || oversized ? null : format(text, activeRules, baseDialect());
+  previewRuns = rendered?.runs ?? [];
+  if (rendered && text.endsWith("\n")) {
+    previewRuns = [...previewRuns, { text: "\n", role: "plain" }];
+  }
+  updatePreview(previousRuns, previewRuns);
   [preview.scrollLeft, preview.scrollTop] = scroll;
   indexLines(text);
   const lineCount = lineStarts.length;
