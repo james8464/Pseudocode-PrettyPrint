@@ -27,9 +27,13 @@ async fn open_source() -> Result<Option<SourceFile>, String> {
     };
 
     let name = file.file_name();
-    let reader = std::fs::File::open(file.path())
-        .map_err(|_| "Could not open the file.")?;
+    let reader = std::fs::File::open(file.path()).map_err(|_| "Could not open the file.")?;
 
+    let text = read_source(reader)?;
+    Ok(Some(SourceFile { name, text }))
+}
+
+fn read_source(reader: impl Read) -> Result<String, String> {
     // read one extra byte to distinguish a full buffer from an oversized file
     let mut data = Vec::new();
     reader
@@ -40,13 +44,10 @@ async fn open_source() -> Result<Option<SourceFile>, String> {
         return Err("Choose a file smaller than 2 MB.".into());
     }
     // tolerate a UTF-8 byte order mark from older text editors
-    let data = data
-        .strip_prefix(&[0xef, 0xbb, 0xbf])
-        .unwrap_or(&data);
-    let text = std::str::from_utf8(data)
-        .map_err(|_| "The file is not valid UTF-8.")?
-        .to_owned();
-    Ok(Some(SourceFile { name, text }))
+    if data.starts_with(&[0xef, 0xbb, 0xbf]) {
+        data.drain(..3);
+    }
+    String::from_utf8(data).map_err(|_| "The file is not valid UTF-8.".to_owned())
 }
 
 #[tauri::command]
@@ -72,7 +73,11 @@ async fn save_file(
     else {
         return Ok(None);
     };
-    let path = file.path();
+    save_text(file.path(), &text)?;
+    Ok(Some(file.file_name()))
+}
+
+fn save_text(path: &std::path::Path, text: &str) -> Result<(), String> {
     let directory = path
         .parent()
         .ok_or("Could not access the selected folder.")?;
@@ -85,9 +90,8 @@ async fn save_file(
     temp.as_file()
         .sync_all()
         .map_err(|_| "Could not save the file.")?;
-    temp.persist(path)
-        .map_err(|_| "Could not save the file.")?;
-    Ok(Some(file.file_name()))
+    temp.persist(path).map_err(|_| "Could not save the file.")?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -97,7 +101,6 @@ fn copy_formatted(text: String, html: String) -> Result<(), String> {
         .map_err(|_| "The system clipboard is unavailable.")
         .map_err(str::to_owned)
 }
-
 
 #[cfg(target_os = "macos")]
 #[allow(non_snake_case)]
@@ -158,4 +161,38 @@ fn main() {
         ])
         .run(tauri::generate_context!())
         .expect("Unable to start Pseudocode PrettyPrint");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{read_source, save_text, MAX_SOURCE_BYTES};
+
+    #[test]
+    fn accepts_utf8_with_a_bom_and_rejects_malformed_input() {
+        let source = "\u{feff}OUTPUT α ← 3\r\n";
+        assert_eq!(read_source(source.as_bytes()).unwrap(), "OUTPUT α ← 3\r\n");
+        assert!(read_source(&[0xff, 0xfe][..]).is_err());
+    }
+
+    #[test]
+    fn checks_the_byte_limit_before_decoding() {
+        let data = vec![b'x'; MAX_SOURCE_BYTES as usize + 1];
+        assert!(read_source(&data[..data.len() - 1]).is_ok());
+        assert!(read_source(&data[..]).is_err());
+    }
+
+    #[test]
+    fn replaces_content_and_cleans_up_failed_saves() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("sample.pseudo");
+        save_text(&path, "Longer initial content").unwrap();
+        save_text(&path, "OUTPUT α").unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "OUTPUT α");
+
+        let folder = directory.path().join("folder");
+        std::fs::create_dir(&folder).unwrap();
+        assert!(save_text(&folder, "new content").is_err());
+        assert!(folder.is_dir());
+        assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 2);
+    }
 }

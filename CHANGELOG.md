@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.2.0
+
+- Redesigned the editor, toolbar and dialogs across desktop and browser editions.
+- Added formatted copying for selected text and a high-contrast greyscale
+  palette for clipboard and RTF output.
+- Added JSON import and export for sharing highlighting rules between devices.
+- Reused unchanged preview content when editing large documents.
+
 ## 2.1.0
 
 - Added Cambridge, OCR and AQA presets, custom highlighting rules, and local

@@ -202,3 +202,151 @@ test("measures large paste and edit preview latency", async () => {
   console.info(`Preview at ${text.length} characters: paste ${timings[0]}, edit ${timings[1]}`);
   await context.close();
 });
+
+test("keyboard shortcuts open UTF-8 files, export RTF and save the original source", async () => {
+  const context = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
+  const page = await context.newPage();
+  await page.goto(url);
+  const source = page.locator("#source");
+  const original = 'IF ready THEN\n\tOUTPUT "α ← 😀"\nENDIF';
+  const [picker] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page.keyboard.press("Control+o"),
+  ]);
+  await picker.setFiles({
+    name: "lesson.pseudo",
+    mimeType: "text/plain",
+    buffer: Buffer.from("\ufeff" + original.replaceAll("\n", "\r\n")),
+  });
+  await page.waitForFunction(value => document.querySelector("#source").value === value, original);
+  assert.equal(await page.locator("#file-name").textContent(), "lesson.pseudo");
+
+  const edited = original + "\nOUTPUT 42";
+  await source.fill(edited);
+  await page.waitForFunction(() => localStorage.getItem("prettyprint.draft.v1") !== null);
+  await page.keyboard.press("Control+Shift+c");
+  await page.getByText("Copied formatted text", { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), edited);
+
+  await page.locator("#output-palette").selectOption("print");
+  const [rich] = await Promise.all([
+    page.waitForEvent("download"),
+    page.keyboard.press("Control+e"),
+  ]);
+  assert.equal(rich.suggestedFilename(), "lesson.rtf");
+  const rtf = await readFile(await rich.path(), "utf8");
+  assert(rtf.startsWith("{\\rtf1"));
+  assert(rtf.includes("\\red34\\green34\\blue34"));
+  assert(rtf.includes("\\tab "));
+  assert(rtf.includes("\\u8592?"));
+  assert(rtf.includes("\\u-10179?\\u-8704?"));
+  assert.equal(await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("prettyprint.draft.v1")).text), edited);
+
+  const [plain] = await Promise.all([
+    page.waitForEvent("download"),
+    page.keyboard.press("Meta+s"),
+  ]);
+  assert.equal(plain.suggestedFilename(), "lesson.pseudo");
+  assert.equal(await readFile(await plain.path(), "utf8"), edited);
+  await page.reload();
+  assert.equal(await page.locator("#draft-dialog").isHidden(), true);
+  await context.close();
+});
+
+test("bad input preserves the document and a cancelled clear preserves unsaved edits", async () => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(url);
+  const initial = await page.locator("#source").inputValue();
+  const invalidFiles = [
+    { bytes: Buffer.from([0xc3, 0x28]), message: /UTF-8/i },
+    { bytes: Buffer.alloc(2_000_001), message: /2 MB/i },
+  ];
+  for (const { bytes, message } of invalidFiles) {
+    await page.locator("#file-picker").setInputFiles({
+      name: "invalid.txt", mimeType: "text/plain", buffer: bytes,
+    });
+    await page.locator("#status").filter({ hasText: message }).waitFor();
+    assert.equal(await page.locator("#source").inputValue(), initial);
+  }
+
+  await page.locator("#source").fill("OUTPUT 23");
+  page.once("dialog", dialog => dialog.dismiss());
+  await page.locator("#clear").click();
+  assert.equal(await page.locator("#source").inputValue(), "OUTPUT 23");
+  page.once("dialog", dialog => dialog.accept());
+  await page.locator("#clear").click();
+  assert.equal(await page.locator("#source").inputValue(), "");
+  for (const control of ["#copy", "#copy-selection", "#export"]) {
+    assert(await page.locator(control).isDisabled());
+  }
+  await page.locator("#example").click();
+  assert.equal(await page.locator("#source").inputValue(), initial);
+  assert.equal(await page.locator("#copy").isDisabled(), false);
+  await context.close();
+});
+
+test("an invalid imported rule file leaves edits intact and deletion returns to the base dialect", async () => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(url);
+  await page.locator("#rules").click();
+  await page.locator("#rules-name").fill("Tutorial");
+  // document shortcuts must leave the underlying editor alone while a dialog is open
+  const shortcutHandled = await page.evaluate(() => {
+    const event = new KeyboardEvent("keydown", {
+      bubbles: true, cancelable: true, ctrlKey: true, key: "s",
+    });
+    document.activeElement.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  assert.equal(shortcutHandled, false);
+  await page.locator("#rules-base").selectOption("ocr");
+  await page.locator("#rules-text").fill("keyword: show");
+  await page.locator("#rule-picker").setInputFiles({
+    name: "broken.json", mimeType: "application/json", buffer: Buffer.from("{"),
+  });
+  await page.locator("#rules-error").waitFor();
+  assert.equal(await page.locator("#rules-name").inputValue(), "Tutorial");
+  assert.equal(await page.locator("#rules-text").inputValue(), "keyword: show");
+  await page.getByRole("button", { name: "Save rules", exact: true }).click();
+  await page.locator("#rules").click();
+  page.once("dialog", dialog => dialog.accept());
+  await page.locator("#delete-rules").click();
+  await page.reload();
+  assert.equal(await page.locator("#dialect").inputValue(), "ocr");
+  assert.equal(await page.locator("#dialect option").filter({ hasText: "Tutorial" }).count(), 0);
+  await context.close();
+});
+
+test("desktop errors and a cancelled save retain the draft and clear the API key", async () => {
+  const context = await browser.newContext();
+  await context.addInitScript(() => {
+    globalThis.__TAURI__ = { core: { invoke: async command => {
+      if (command === "save_file") return null;
+      if (command === "copy_formatted") throw new Error("Clipboard unavailable");
+      if (command === "classify") throw new Error("Provider unavailable");
+      throw new Error("Unexpected desktop command");
+    } } };
+  });
+  const page = await context.newPage();
+  await page.goto(url);
+  await page.locator("#source").fill('OUTPUT "keep this"');
+  await page.locator("#copy").click();
+  await page.locator("#status").filter({ hasText: "Clipboard unavailable" }).waitFor();
+  await page.locator("#ai").click();
+  await page.locator("#model").fill("fixture");
+  await page.locator("#key").fill("temporary-test-key");
+  await page.getByRole("button", { name: "Highlight", exact: true }).click();
+  await page.locator("#status").filter({ hasText: "Provider unavailable" }).waitFor();
+  assert.equal(await page.locator("#key").inputValue(), "");
+  assert.equal(await page.locator("#ai").isDisabled(), false);
+  await page.keyboard.press("Control+s");
+  await page.reload();
+  await page.locator("#restore-draft").click();
+  assert.equal(await page.locator("#source").inputValue(), 'OUTPUT "keep this"');
+  assert.equal(await page.evaluate(() =>
+    Object.values(localStorage).some(value => value.includes("temporary-test-key"))), false);
+  await context.close();
+});

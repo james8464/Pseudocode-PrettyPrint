@@ -19,7 +19,9 @@ const script = modules.map(module => module
 if (/^\s*(import|export)\s/m.test(script)) {
   throw new Error("The browser bundle has unresolved JavaScript modules.");
 }
+const mark = await readFile(new URL("mark.png", ui));
 const html = page
+  .replaceAll("mark.png", `data:image/png;base64,${mark.toString("base64")}`)
   .replace('<link rel="stylesheet" href="style.css">', () => `<style>${style}</style>`)
   .replace('  <script type="module" src="app.js"></script>\n', "")
   .replace("</body>", () => `<script>\n${script.replace(/<\/script/gi, "<\\/script")}\n</script>\n</body>`);

@@ -35,6 +35,21 @@ let previewRuns = [];
 const sourceLines = get("source-lines");
 const previewLines = get("preview-lines");
 
+const layoutButtons = document.querySelectorAll("[data-layout]");
+
+function setLayout(layout) {
+  document.body.dataset.view = layout;
+  for (const button of layoutButtons) {
+    button.setAttribute("aria-pressed", String(button.dataset.layout === layout));
+  }
+  sourceLines.scrollTop = source.scrollTop;
+  previewLines.scrollTop = preview.scrollTop;
+}
+
+for (const button of layoutButtons) {
+  button.addEventListener("click", () => setLayout(button.dataset.layout));
+}
+
 function selectedProfile() {
   return settings.profiles.find(profile => profile.id === settings.dialect);
 }
@@ -349,6 +364,7 @@ function copyInBrowser(text, html) {
   }
 }
 
+get("save").addEventListener("click", () => save(false));
 get("export").addEventListener("click", () => save(true));
 function updateSelectionCopy() {
   get("copy-selection").disabled = !rendered || source.selectionStart === source.selectionEnd;
@@ -393,6 +409,7 @@ async function copyFormatted(selectionOnly) {
 
 get("ai").addEventListener("click", () => {
   if (!invoke) return;
+  if (document.body.dataset.view === "edit") setLayout("split");
   dialog.showModal();
   get("model").focus();
 });
@@ -439,7 +456,7 @@ get("ai-form").addEventListener("submit", async event => {
 });
 
 document.addEventListener("keydown", event => {
-  if (dialog.open || event.altKey || !(event.metaKey || event.ctrlKey)) return;
+  if (document.querySelector("dialog[open]") || event.altKey || !(event.metaKey || event.ctrlKey)) return;
   const buttonId = ({
     o: "open", e: "export", c: event.shiftKey ? "copy" : undefined,
   })[event.key.toLowerCase()];
