@@ -35,7 +35,8 @@ jobs:
         run: mypy pseudocode_prettyprint
 
       - name: Test
-        run: python -m pytest
+        # give the Tk smoke tests a display on headless runners
+        run: xvfb-run -a python -m pytest -rs
 
   browser:
     name: Test browser edition
