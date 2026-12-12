@@ -14,13 +14,15 @@ Paste or type in the **Pseudocode** pane, or select the **Open** folder icon to 
 
 Choose the convention used by your course. For example, AP CSP highlights `FOR EACH` and `DISPLAY`, IB recognises `loop … end loop`, and Structured English recognises `SET … TO`. Switching conventions keeps your own text intact. All highlighting runs locally.
 
-Use the three view controls at the top to show the source, both panes, or the preview. Switch back to both panes to edit and see your changes together.
+Choose **Source**, **Split** or **Preview** in the toolbar. In Split view, drag the divider to give either pane more space. Double-click it to restore equal widths. You can also focus the divider with Tab, resize with the arrow keys and reset with Enter.
 
-Select text in the source pane and choose **Copy Selection** to copy just that excerpt. For grayscale handouts, choose **High-contrast print** from **Output palette** before copying or exporting.
+Turn on **Wrap lines** to fit long lines to the pane. Turn it off to see line numbers again.
 
-Select **Copy Formatted** to paste the highlighted text into a document. Select **Export RTF…** to download it as a formatted file. To save the original text, select the down arrow beside **Open**, or press **⌘S** on Mac or **Ctrl+S** on Windows.
+Select text in the source pane and choose **Copy Selection** to copy just that excerpt. For grayscale handouts, choose **High-contrast print** from the **Colour** menu before copying or exporting.
 
-For long documents, the preview shows the first 120,000 characters. **Copy Formatted** and **Export RTF…** use the complete document.
+Select **Copy Formatted** to paste the highlighted text into a document. Select **Export RTF** to download it as a formatted file. To save the original text, select the down arrow beside **Open**, or press **⌘S** on Mac or **Ctrl+S** on Windows.
+
+For long documents, the preview shows the first 120,000 characters. **Copy Formatted** and **Export RTF** use the complete document.
 
 ## Create your own highlighting rules
 

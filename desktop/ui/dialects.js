@@ -16,12 +16,18 @@ export const dialects = {
       THEN TRUE TYPE UCASE UNTIL WHILE WRITE WRITEFILE
     `),
     declarations: wordSet("PROCEDURE FUNCTION TYPE CLASS NEW INHERITS"),
-    example: `// Sum the numbers from 1 to 5
-total ← 0
-FOR number ← 1 TO 5
-    total ← total + number
-NEXT number
-OUTPUT "Total: ", total`,
+    example: `// Find the highest score
+DECLARE best, score : INTEGER
+INPUT best
+
+FOR i ← 2 TO 5
+    INPUT score
+    IF score > best THEN
+        best ← score
+    ENDIF
+NEXT i
+
+OUTPUT "Highest: ", best`,
   },
   ocr: {
     name: "OCR",

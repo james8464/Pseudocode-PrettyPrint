@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.0
+
+- Added a resizable split view with keyboard controls and a double-click reset.
+- Updated the toolbar, document controls, dialogs and light and dark appearances.
+- Improved compact layouts and made room for long line numbers.
+
 ## 2.3.0
 
 - Added AP CSP, IB and Structured English alongside Cambridge, OCR and AQA.

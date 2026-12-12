@@ -45,6 +45,46 @@ for (const button of layoutButtons) {
   button.addEventListener("click", () => setLayout(button.dataset.layout));
 }
 
+const divider = get("divider");
+const workspace = get("workspace");
+let splitPercent = 50;
+
+function resizePanes(percent) {
+  // keep both headers usable when the window narrows
+  const minPaneWidth = 278;
+  const minimum = Math.min(50, Math.ceil(100 * minPaneWidth / workspace.clientWidth));
+  splitPercent = Math.max(minimum, Math.min(100 - minimum, percent));
+  workspace.style.setProperty("--split", splitPercent + "%");
+  divider.setAttribute("aria-valuemin", minimum);
+  divider.setAttribute("aria-valuemax", 100 - minimum);
+  divider.setAttribute("aria-valuenow", splitPercent);
+}
+
+divider.addEventListener("pointerdown", event => {
+  if (event.button === 0) divider.setPointerCapture(event.pointerId);
+});
+divider.addEventListener("pointermove", event => {
+  if (!divider.hasPointerCapture(event.pointerId)) return;
+  const bounds = workspace.getBoundingClientRect();
+  resizePanes(Math.round(100 * (event.clientX - bounds.left) / bounds.width));
+});
+divider.addEventListener("dblclick", () => resizePanes(50));
+divider.addEventListener("keydown", event => {
+  const widths = {
+    ArrowLeft: splitPercent - 2,
+    ArrowRight: splitPercent + 2,
+    Home: 0,
+    End: 100,
+    Enter: 50,
+  };
+  if (Object.hasOwn(widths, event.key)) {
+    event.preventDefault();
+    resizePanes(widths[event.key]);
+  }
+});
+resizePanes(splitPercent);
+window.addEventListener("resize", () => resizePanes(splitPercent));
+
 function selectedProfile() {
   return settings.profiles.find(profile => profile.id === settings.dialect);
 }
@@ -62,14 +102,27 @@ function updateDialectOptions() {
   }
   dialectSelect.replaceChildren(...options);
   dialectSelect.value = settings.dialect;
+  fitPicker(dialectSelect);
 }
 
 function currentExample() {
   return dialects[baseDialect()].example || example;
 }
 
+// size each menu to its selection, including custom names
+function fitPicker(select) {
+  const label = select.selectedOptions[0].textContent;
+  select.title = label;
+  select.parentElement.dataset.label = label;
+}
+
+const outputPalette = get("output-palette");
+fitPicker(outputPalette);
+outputPalette.addEventListener("change", () => fitPicker(outputPalette));
+
 updateDialectOptions();
 source.value = currentExample();
+source.setSelectionRange(0, 0);
 saved = source.value;
 const hosted = /^(https?:)$/.test(globalThis.location?.protocol ?? "");
 get("offline-download").hidden = !hosted || Boolean(invoke);
@@ -102,7 +155,7 @@ function indexLines(text) {
 function updatePosition() {
   const text = source.value;
   indexLines(text);
-  const offset = source.selectionStart;
+  const offset = source.selectionDirection === "backward" ? source.selectionStart : source.selectionEnd;
   let low = 0, high = lineStarts.length - 1;
   while (low < high) {
     const middle = Math.ceil((low + high) / 2);
@@ -184,6 +237,8 @@ function refresh() {
   const lineCount = lineStarts.length;
   if (displayedLineCount !== lineCount) {
     displayedLineCount = lineCount;
+    const digits = String(lineCount).length;
+    workspace.style.setProperty("--gutter-width", Math.max(46, 22 + digits * 8) + "px");
     sourceLines.textContent = lineNumbers(lineCount);
   }
   if (oversized && rendered) {
@@ -200,6 +255,7 @@ function refresh() {
   get("export").disabled = !rendered;
   get("clear").disabled = !text;
   get("file-name").textContent = sourceName || "Untitled";
+  get("file-name").title = sourceName;
   get("document-state").textContent = initialExample ? "Example" : (text === saved ? "" : "Edited");
   if (text.length > sourceLimit) status("The document exceeds 2 million characters. Save the source to keep your edits.", true);
   else if (oversized && rendered) status("Preview shows the first 120,000 characters. Copy and export include all lines.");

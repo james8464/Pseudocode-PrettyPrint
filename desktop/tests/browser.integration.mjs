@@ -339,3 +339,59 @@ test("desktop errors and a cancelled save retain the draft", async () => {
   assert.equal(await page.locator("#source").inputValue(), 'OUTPUT "keep this"');
   await context.close();
 });
+
+test("the split editor resizes and keeps controls available at compact widths", async () => {
+  const page = await browser.newPage({ viewport: { width: 1080, height: 660 } });
+  await page.goto(url);
+  const divider = page.getByRole("separator", { name: "Source pane width" });
+  const sourcePane = page.locator("#editor-pane");
+  const width = async () => (await sourcePane.boundingBox()).width;
+  assert.equal(await width(), 540);
+  await divider.press("ArrowRight");
+  assert(await width() > 540);
+  await divider.press("Enter");
+  assert.equal(await width(), 540);
+  await divider.hover();
+  await page.mouse.down();
+  await page.mouse.move(400, 240);
+  await page.mouse.up();
+  assert(Math.abs(await width() - 400) < 6);
+  await divider.dblclick();
+  assert.equal(await width(), 540);
+  for (const layout of ["edit", "view", "split"]) {
+    await page.locator('[data-layout="' + layout + '"]').click();
+    assert.equal(await page.locator("#source").isVisible(), layout !== "view");
+    assert.equal(await page.locator("#preview").isVisible(), layout !== "edit");
+    assert.equal(await divider.isVisible(), layout === "split");
+  }
+  await page.locator("#dialect").selectOption("structured");
+  await page.locator("#output-palette").selectOption("print");
+  await page.locator("#source").selectText();
+  for (const size of [900, 700, 616, 390, 320]) {
+    await page.setViewportSize({ width: size, height: 640 });
+    assert.equal(await divider.isVisible(), size > 615);
+    assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+    for (const id of ["open", "save", "export", "copy", "rules", "dialect", "copy-selection"]) {
+      await page.locator("#" + id).click({ trial: true, timeout: 5000 });
+    }
+  }
+  await page.close();
+});
+
+test("dialog actions keep their accent colour in both appearances", async () => {
+  const page = await browser.newPage();
+  await page.goto(url);
+  await page.locator("#rules").click();
+  for (const colorScheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    for (const button of await page.locator("dialog .primary").all()) {
+      const colours = await button.evaluate(element => {
+        const style = getComputedStyle(element);
+        return [style.backgroundColor, style.color, getComputedStyle(document.getElementById("copy")).backgroundColor];
+      });
+      assert.notEqual(colours[0], colours[1]);
+      assert.equal(colours[0], colours[2]);
+    }
+  }
+  await page.close();
+});

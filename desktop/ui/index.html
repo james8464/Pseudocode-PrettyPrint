@@ -13,7 +13,7 @@
   <main class="app">
     <header class="toolbar" aria-label="Document toolbar">
       <div class="document">
-        <img src="mark.png" alt="" width="40" height="40">
+        <img src="mark.png" alt="" width="34" height="34">
         <span class="document-label"><strong id="file-name">Untitled</strong><span id="document-state">Example</span></span>
         <div class="file-actions">
           <button type="button" id="open" aria-label="Open…" title="Open…"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 7V5a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7ZM2 10h20"/></svg></button>
@@ -21,21 +21,21 @@
         </div>
       </div>
       <div class="views" role="group" aria-label="Editor layout">
-        <button type="button" data-layout="edit" aria-pressed="false" title="Source only" aria-label="Source only"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM7 9h10M7 13h7"/></svg></button>
-        <button type="button" data-layout="split" aria-pressed="true" title="Side by side" aria-label="Side by side"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM12 4v16"/></svg></button>
-        <button type="button" data-layout="view" aria-pressed="false" title="Preview only" aria-label="Preview only"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12Q12-3 22 12 12 27 2 12ZM9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg></button>
+        <button type="button" data-layout="edit" aria-pressed="false" title="Source only" aria-label="Source only"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM7 9h10M7 13h7"/></svg><span>Source</span></button>
+        <button type="button" data-layout="split" aria-pressed="true" title="Side by side" aria-label="Side by side"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2ZM12 4v16"/></svg><span>Split</span></button>
+        <button type="button" data-layout="view" aria-pressed="false" title="Preview only" aria-label="Preview only"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12Q12-3 22 12 12 27 2 12ZM9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg><span>Preview</span></button>
       </div>
       <div class="tools">
-        <button id="export" type="button" title="Export RTF…" aria-label="Export RTF…"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 15V2m-5 5 5-5 5 5M8 9H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-3"/></svg><span>Export RTF…</span></button>
+        <button id="export" type="button" title="Export RTF…" aria-label="Export RTF…"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 15V2m-5 5 5-5 5 5M8 9H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-3"/></svg><span>Export RTF</span></button>
         <button id="copy" class="primary" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2ZM16 5V4a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2"/></svg>Copy Formatted</button>
       </div>
     </header>
 
-    <div class="workspace">
-      <section class="pane" aria-labelledby="source-title">
-        <header class="pane-header"><h1 id="source-title">Pseudocode</h1><div class="pane-actions">
-            <button type="button" id="copy-selection" disabled>Copy Selection</button>
-            <button type="button" id="example">Example</button>
+    <div class="workspace" id="workspace">
+      <section id="editor-pane" class="pane" aria-labelledby="source-title">
+        <header class="pane-header"><h1 id="source-title"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m7 6-5 6 5 6m10-12 5 6-5 6M14 4l-4 16"/></svg>Pseudocode</h1><div class="pane-actions">
+            <button type="button" id="copy-selection" aria-label="Copy Selection" title="Copy Selection" disabled><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 8h13v13H8zM4 16H3V3h13v1"/></svg><span>Copy Selection</span></button>
+            <button type="button" id="example" aria-label="Example" title="Load example"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg><span>Example</span></button>
             <button type="button" id="clear" aria-label="Clear" title="Clear"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16M9 6V3h6v3m-9 0 1 15h10l1-15m-8 4v7m4-7v7"/></svg></button>
           </div></header>
         <div class="source-body">
@@ -43,20 +43,23 @@
           <textarea id="source" aria-labelledby="source-title" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Paste or type pseudocode"></textarea>
         </div>
       </section>
+      <div id="divider" role="separator" aria-label="Source pane width" aria-orientation="vertical"
+           aria-controls="editor-pane" aria-valuenow="50" tabindex="0"
+           title="Drag or use arrow keys to resize. Double-click to reset."></div>
       <section class="pane preview-pane" aria-labelledby="preview-title">
         <header class="pane-header">
-          <h2 id="preview-title">Preview</h2>
+          <h2 id="preview-title"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM3 9h18M7 13h7m-7 3h10"/></svg>Preview</h2>
           <div class="dialect-controls">
             <label class="sr-only" for="dialect">Pseudocode dialect</label>
-            <select id="dialect"></select>
-            <button class="quiet" id="rules" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 18h10m4 0h4M7 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/></svg>Rules…</button>
+            <div class="picker"><select id="dialect"></select><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m8 10 4-4 4 4m-8 4 4 4 4-4"/></svg></div>
+            <button class="quiet" id="rules" aria-label="Rules…" title="Highlighting rules" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 18h10m4 0h4M7 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/></svg><span>Rules…</span></button>
           </div>
         </header>
         <div class="preview-body">
           <div id="preview-lines" aria-hidden="true" class="gutter"></div>
           <pre id="preview" tabindex="0" aria-labelledby="preview-title"></pre>
           <div class="empty" id="empty" hidden>
-            <strong>No pseudocode yet</strong>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 2h8l5 5v15H5V2zM14 2v6h5M9 12h6m-6 4h4"/></svg><strong>No pseudocode yet</strong>
             <span>Your formatted text will appear here.</span>
           </div>
         </div>
@@ -65,8 +68,8 @@
     <footer class="statusbar">
       <div class="status" role="status" id="status">Ready</div>
       <div class="view-options">
-        <a id="offline-download" href="./PrettyPrint.html" download hidden>Download offline</a>
-        <label><span class="palette-label">Output palette</span> <select id="output-palette" aria-label="Output palette"><option value="colour">Colour</option><option value="print">High-contrast print</option></select></label>
+        <a id="offline-download" href="./PrettyPrint.html" download hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Download offline</a>
+        <label class="picker" title="Output palette"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20c4 0-1-6 4-6h2c7 0 4-14-6-14ZM7 10h.5M11 7h.5M16 8h.5M6 14h.5"/></svg><select id="output-palette" aria-label="Output palette"><option value="colour">Colour</option><option value="print">High-contrast print</option></select><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></label>
         <label class="wrap"><input id="wrap" type="checkbox"> Wrap lines</label>
         <span id="position" aria-label="Cursor position">Ln 1, Col 1</span>
       </div>
@@ -76,7 +79,7 @@
   <dialog id="rules-dialog" aria-labelledby="rules-title">
     <form id="rules-form">
       <h2 id="rules-title">Highlighting rules</h2>
-      <p>List identifiers after each role. Rules match exact spelling and apply offline.</p>
+      <p>Enter words after each role, separated by commas. Spelling and capitalisation must match your code.</p>
       <label for="rules-name">Name</label>
       <input id="rules-name" type="text" maxlength="60" required>
       <label for="rules-base">Base dialect</label>
@@ -88,12 +91,14 @@
         <button id="import-rules" type="button">Import…</button>
         <button id="export-rules" type="button">Export…</button>
         <button id="delete-rules" class="quiet" type="button" hidden>Delete</button>
+        <span class="spacer"></span>
         <button id="cancel-rules" type="button">Cancel</button>
         <button class="primary" type="submit">Save rules</button>
       </div>
     </form>
   </dialog>
   <dialog id="draft-dialog" aria-labelledby="draft-title">
+    <img src="mark.png" alt="" width="56" height="56">
     <h2 id="draft-title">Restore unsaved pseudocode?</h2>
     <p>A draft was saved on this device.</p>
     <div class="dialog-actions">
