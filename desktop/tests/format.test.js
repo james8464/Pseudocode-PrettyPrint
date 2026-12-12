@@ -16,7 +16,7 @@ test("unfinished strings stay visible and report the line", () => {
   assert.equal(result.firstWarning, "Unclosed string on line 2");
 });
 
-test("AI applies styles only to matched identifiers, with local strings and comments", () => {
+test("custom rules apply styles only to matched identifiers, with local strings and comments", () => {
   const source = "loopUntil ready\nsay '“hi”' # loopUntil\n_été";
   const classes = JSON.parse('{"loopUntil":"keyword","say":"callable","ready":"#abc","_été":"member"}');
   const { runs, warnings } = format(source, classes);
@@ -52,7 +52,7 @@ test("handles leading decimals and indexed members without RegExp lookbehind", (
     [".5", "12", ".23", "1.75"]);
 });
 
-test("handles a long unfinished block comment in AI mode without rescanning it", () => {
+test("handles a long unfinished block comment with custom rules without rescanning it", () => {
   const source = "set a = 1\n" + "/* keep typing\n".repeat(6000);
   const result = format(source, { set: "keyword" });
   assert.equal(result.runs.at(-1).role, "comment");
@@ -95,4 +95,16 @@ test("selected output keeps its original classification and print uses grayscale
   assert.equal(selected[0].role, "keyword");
   assert.match(toHtml(selected, "print"), /color:#000000;font-weight:bold/);
   assert.match(toRtf(selected, "print"), /\\red34\\green34\\blue34/);
+});
+
+test("course conventions classify identifiers without touching quoted text", () => {
+  for (const [dialect, keyword] of [["ib", "loop"], ["apcsp", "DISPLAY"], ["structured", "SET"]]) {
+    const source = `${keyword} "${keyword}" // ${keyword}`;
+    const { runs } = format(source, null, dialect);
+    assert.equal(runs[0].role, "keyword");
+    assert.equal(runs.find(run => run.role === "string").text, `"${keyword}"`);
+    assert.equal(runs.at(-1).role, "comment");
+    assert.equal(runs.map(run => run.text).join(""), source);
+    assert.equal(format(keyword, null, "general").runs[0].role, "plain");
+  }
 });

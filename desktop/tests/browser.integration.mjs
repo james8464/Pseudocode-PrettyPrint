@@ -30,7 +30,7 @@ test("the offline download works and the editor recovers or discards drafts", as
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto(pathToFileURL(documentPath).href);
-  assert.equal(await page.locator("#ai").isHidden(), true);
+  assert.equal(await page.locator("input[type=password]").count(), 0);
   await page.locator("#dialect").selectOption("ocr");
   await page.locator("#source").fill('elseif answer != "no" then');
   await page.reload();
@@ -47,43 +47,42 @@ test("the offline download works and the editor recovers or discards drafts", as
   await context.close();
 });
 
-test("users can create an offline rule set and reuse reviewed AI rules", async () => {
-  const context = await browser.newContext();
-  await context.addInitScript(() => {
-    globalThis.__TAURI__ = { core: { invoke: async command => {
-      if (command === "classify") {
-        return { untilDone: "keyword", accidentalMarkup: "<b>" };
-      }
-      throw new Error(`Unexpected command ${command}`);
-    } } };
-  });
+test("local presets and saved rules survive offline reloads", async () => {
+  const context = await browser.newContext({ offline: true });
   const page = await context.newPage();
-  await page.goto(url);
-
+  await page.goto(pathToFileURL(documentPath).href);
+  for (const id of ["cambridge", "ocr", "aqa", "apcsp", "ib", "structured"]) {
+    await page.locator("#dialect").selectOption(id);
+    assert.equal(await page.locator("#source").inputValue(), await page.locator("#preview").textContent());
+    assert(await page.locator("#preview .code-keyword").count() > 0);
+  }
   await page.locator("#rules").click();
+  assert.equal(await page.locator("#rules-base").inputValue(), "structured");
   await page.locator("#rules-name").fill("Class rules");
   await page.locator("#rules-text").fill("keyword: say");
   await page.getByRole("button", { name: "Save rules", exact: true }).click();
   await page.locator("#source").fill('say "hi"');
-  assert.equal(await page.locator("#preview .code-keyword").textContent(), "say");
-
-  await page.locator("#source").fill("untilDone");
-  await page.locator("#ai").click();
-  await page.locator("#model").fill("fixture");
-  await page.locator("#key").fill("secret-test-key");
-  await page.getByRole("button", { name: "Highlight", exact: true }).click();
-  await page.locator("#save-ai-rules").click();
-  assert.match(await page.locator("#rules-text").inputValue(), /keyword: say, untilDone/);
-  assert(!(await page.locator("#rules-text").inputValue()).includes("accidentalMarkup"));
-  await page.locator("#rules-name").fill("Reviewed rules");
-  await page.getByRole("button", { name: "Save rules", exact: true }).click();
   await page.reload();
   await page.locator("#restore-draft").click();
-  assert.equal(await page.locator("#dialect option:checked").textContent(), "Reviewed rules");
-  assert.equal(await page.locator("#preview .code-keyword").textContent(), "untilDone");
-  assert.equal(await page.evaluate(() =>
-    Object.values(localStorage).some(value => value.includes("secret-test-key")),
-  ), false);
+  assert.equal(await page.locator("#dialect option:checked").textContent(), "Class rules");
+  assert.equal(await page.locator("#preview .code-keyword").textContent(), "say");
+  await context.close();
+});
+
+test("large documents copy and export beyond the live preview", async () => {
+  const context = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
+  const page = await context.newPage();
+  await page.goto(url);
+  const text = "SET count TO count + 1\n".repeat(6000) + 'DISPLAY "last row"';
+  await page.locator("#file-picker").setInputFiles({
+    name: "large.pseudo", mimeType: "text/plain", buffer: Buffer.from(text),
+  });
+  await page.getByText("large.pseudo", { exact: true }).waitFor();
+  await page.locator("#dialect").selectOption("structured");
+  await page.locator("#copy").click();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), text);
+  const [file] = await Promise.all([page.waitForEvent("download"), page.locator("#export").click()]);
+  assert.match(await readFile(await file.path(), "utf8"), /last row/);
   await context.close();
 });
 
@@ -320,13 +319,12 @@ test("an invalid imported rule file leaves edits intact and deletion returns to 
   await context.close();
 });
 
-test("desktop errors and a cancelled save retain the draft and clear the API key", async () => {
+test("desktop errors and a cancelled save retain the draft", async () => {
   const context = await browser.newContext();
   await context.addInitScript(() => {
     globalThis.__TAURI__ = { core: { invoke: async command => {
       if (command === "save_file") return null;
       if (command === "copy_formatted") throw new Error("Clipboard unavailable");
-      if (command === "classify") throw new Error("Provider unavailable");
       throw new Error("Unexpected desktop command");
     } } };
   });
@@ -335,18 +333,9 @@ test("desktop errors and a cancelled save retain the draft and clear the API key
   await page.locator("#source").fill('OUTPUT "keep this"');
   await page.locator("#copy").click();
   await page.locator("#status").filter({ hasText: "Clipboard unavailable" }).waitFor();
-  await page.locator("#ai").click();
-  await page.locator("#model").fill("fixture");
-  await page.locator("#key").fill("temporary-test-key");
-  await page.getByRole("button", { name: "Highlight", exact: true }).click();
-  await page.locator("#status").filter({ hasText: "Provider unavailable" }).waitFor();
-  assert.equal(await page.locator("#key").inputValue(), "");
-  assert.equal(await page.locator("#ai").isDisabled(), false);
   await page.keyboard.press("Control+s");
   await page.reload();
   await page.locator("#restore-draft").click();
   assert.equal(await page.locator("#source").inputValue(), 'OUTPUT "keep this"');
-  assert.equal(await page.evaluate(() =>
-    Object.values(localStorage).some(value => value.includes("temporary-test-key"))), false);
   await context.close();
 });

@@ -39,8 +39,8 @@ ENDFUNCTION
 
 OUTPUT "Total: ", SumUpTo(10)`;
 
-function tokenize(source, assisted) {
-  const expression = new RegExp(assisted ? flexible : cambridge);
+function tokenize(source, useFlexibleSyntax) {
+  const expression = new RegExp(useFlexibleSyntax ? flexible : cambridge);
   const tokens = [];
   for (let match; (match = expression.exec(source)) !== null;) {
     const { comment, block, string, number, word, space } = match.groups;
@@ -58,7 +58,7 @@ function tokenize(source, assisted) {
     else if (space !== undefined) kind = "space";
     else if (number !== undefined) {
       kind = "number";
-      if (!assisted && number[0] === "." && /[\w.)\]]/.test(source[offset - 1] ?? "")) {
+      if (!useFlexibleSyntax && number[0] === "." && /[\w.)\]]/.test(source[offset - 1] ?? "")) {
         tokens.push({ text: ".", kind: "other", offset, upper: "" });
         tokens.push({ text: number.slice(1), kind, offset: offset + 1, upper: "" });
         continue;
@@ -71,8 +71,8 @@ function tokenize(source, assisted) {
 
 export function format(source, classes = null, dialect = "cambridge") {
   const preset = isDialect(dialect) ? dialects[dialect] : dialects.cambridge;
-  const assisted = classes !== null || dialect !== "cambridge";
-  const tokens = tokenize(source, assisted);
+  const useFlexibleSyntax = classes !== null || dialect !== "cambridge";
+  const tokens = tokenize(source, useFlexibleSyntax);
   const known = new Set();
   let preceding;
   for (const token of tokens) {
@@ -107,7 +107,7 @@ export function format(source, classes = null, dialect = "cambridge") {
       }
     } else if (kind === "number") {
       role = "number";
-    } else if (!assisted && kind === "other" && !/[<>+*=\/()[\]{},:.&←-]/u.test(text)) {
+    } else if (!useFlexibleSyntax && kind === "other" && !/[<>+*=\/()[\]{},:.&←-]/u.test(text)) {
       warnings++;
       if (!firstWarning) {
         const line = source.slice(0, offset).split(/\r\n?|\n/).length;

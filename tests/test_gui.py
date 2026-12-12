@@ -60,6 +60,24 @@ class GuiSmokeTests(unittest.TestCase):
         self.assertIn("IF", preview)
         self.assertIn('"hi"', preview)
 
+    def test_preset_switch_restyles_unchanged_source(self) -> None:
+        from tkinter import ttk
+
+        from pseudocode_prettyprint.constants import Colour
+
+        self.app.editor.insert("1.0", "perform task")
+        self.app._refresh_preview()
+        self.assertEqual(self.app._highlighted[0].colour, Colour.BLACK)
+        chooser = next(
+            widget
+            for widget in self.app.toolbar.winfo_children()
+            if isinstance(widget, ttk.Combobox)
+        )
+        chooser.set("Structured English")
+        chooser.event_generate("<<ComboboxSelected>>")
+        self.assertEqual(self.app._highlighted[0].colour, Colour.KEYWORD)
+        self.assertEqual(self.app.editor.get("1.0", "end-1c"), "perform task")
+
     def test_unterminated_string_is_reported(self) -> None:
         self.app.editor.insert("1.0", 'PRINT "oops\n')
         self.app._refresh_preview()

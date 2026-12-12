@@ -26,7 +26,6 @@
         <button type="button" data-layout="view" aria-pressed="false" title="Preview only" aria-label="Preview only"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12Q12-3 22 12 12 27 2 12ZM9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg></button>
       </div>
       <div class="tools">
-        <button type="button" id="ai" aria-label="AI Highlighting…" title="AI Highlighting…"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9ZM19 2v6m-3-3h6"/></svg></button>
         <button id="export" type="button" title="Export RTF…" aria-label="Export RTF…"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 15V2m-5 5 5-5 5 5M8 9H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-3"/></svg><span>Export RTF…</span></button>
         <button id="copy" class="primary" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2ZM16 5V4a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2"/></svg>Copy Formatted</button>
       </div>
@@ -51,8 +50,6 @@
             <label class="sr-only" for="dialect">Pseudocode dialect</label>
             <select id="dialect"></select>
             <button class="quiet" id="rules" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 18h10m4 0h4M7 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/></svg>Rules…</button>
-            <button class="quiet" id="save-ai-rules" type="button" hidden>Save AI rules…</button>
-            <button class="quiet" id="mode" type="button" hidden>Reset AI</button>
           </div>
         </header>
         <div class="preview-body">
@@ -76,22 +73,6 @@
     </footer>
   </main>
 
-  <dialog id="ai-dialog" aria-labelledby="ai-title">
-    <form id="ai-form">
-      <h2 id="ai-title">AI Highlighting</h2>
-      <p>Choose a provider to highlight a different pseudocode dialect. Highlight sends the current text to that provider and uses the key for this request.</p>
-      <label for="provider">Provider</label>
-      <select id="provider"><option>OpenAI</option><option>Anthropic</option><option>Google Gemini</option></select>
-      <label for="model">Model ID</label>
-      <input id="model" type="text" required autocomplete="off" spellcheck="false" placeholder="Enter a model ID">
-      <label for="key">API key</label>
-      <input id="key" type="password" required autocomplete="off" spellcheck="false">
-      <div class="dialog-actions">
-        <button id="cancel" type="button">Cancel</button>
-        <button class="primary" type="submit">Highlight</button>
-      </div>
-    </form>
-  </dialog>
   <dialog id="rules-dialog" aria-labelledby="rules-title">
     <form id="rules-form">
       <h2 id="rules-title">Highlighting rules</h2>

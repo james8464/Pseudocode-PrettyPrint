@@ -14,23 +14,14 @@ import tkinter as tk
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from queue import Empty, SimpleQueue
-from threading import Thread
 from tkinter import filedialog, messagebox, ttk
 from tkinter import font as tkfont
 from typing import Any, Literal
 
 from pseudocode_prettyprint import __version__
-from pseudocode_prettyprint.ai import (
-    PROVIDERS,
-    SOURCE_LIMIT,
-    ClassificationError,
-    apply_classification,
-    classify,
-    flexible_tokens,
-)
 from pseudocode_prettyprint.clipboard import copy_formatted
-from pseudocode_prettyprint.constants import COLOURS, KEYWORDS, Colour
+from pseudocode_prettyprint.constants import COLOURS, Colour
+from pseudocode_prettyprint.dialects import DIALECTS
 from pseudocode_prettyprint.file_io import write_document, write_source
 from pseudocode_prettyprint.highlight import HighlightedToken, highlight_tokens
 from pseudocode_prettyprint.rtf import render_rtf
@@ -42,7 +33,6 @@ from pseudocode_prettyprint.settings import (
 from pseudocode_prettyprint.tokeniser import (
     LexWarning,
     Token,
-    tokenise,
 )
 
 APP_NAME = "Pseudocode PrettyPrint"
@@ -52,27 +42,6 @@ _MAX_FONT_SIZE = 32
 _PREVIEW_DELAY_MS = 120
 _PREVIEW_LARGE_DELAY_MS = 350
 _PREVIEW_CHAR_LIMIT = 120_000
-
-_SAMPLE = """// Pseudocode PrettyPrint example
-DECLARE total : INTEGER
-DECLARE names : ARRAY[1:3] OF STRING
-
-PROCEDURE Greet(name : STRING)
-    OUTPUT "Hello, " & name
-ENDPROCEDURE
-
-names[1] ← "Ada"
-names[2] ← "Alan"
-names[3] ← "Grace"
-
-total ← 0
-FOR i ← 1 TO 3
-    CALL Greet(names[i])
-    total ← total + LENGTH(names[i])
-NEXT i
-
-OUTPUT "Total characters: ", total
-"""
 
 
 def _hex(rgb: tuple[int, int, int]) -> str:
@@ -166,10 +135,7 @@ class PseudocodeApp:
         self.palette = _pick_palette(self._appearance())
         self._rendered_source: str | None = None
         self._highlighted: tuple[HighlightedToken, ...] = ()
-        self._ai_source: str | None = None
-        self._ai_classes: dict[str, Colour] = {}
-        self._ai_job: SimpleQueue[dict[str, Colour] | ClassificationError] | None = None
-        self._ai_dialog: tk.Toplevel | None = None
+        self.dialect = tk.StringVar(master=root, value="Cambridge")
 
         self._source_path: Path | None = None
         self._last_export_path: Path | None = None
@@ -415,9 +381,15 @@ class PseudocodeApp:
         self.example_button = self._make_button(
             self.toolbar, "Example", self.load_example, "secondary"
         )
-        self.ai_button = self._make_button(
-            self.toolbar, "AI Highlighting…", self._open_ai, "secondary"
+        chooser = ttk.Combobox(
+            self.toolbar,
+            textvariable=self.dialect,
+            values=tuple(DIALECTS),
+            width=18,
+            state="readonly",
         )
+        chooser.bind("<<ComboboxSelected>>", lambda _event: self._force_preview())
+        chooser.grid(row=0, column=3, padx=(0, 4))
         self.export_button = self._make_button(
             self.toolbar, "Export RTF…", self.save_rtf_as, "secondary"
         )
@@ -427,7 +399,6 @@ class PseudocodeApp:
         for column, button in (
             (0, self.open_button),
             (1, self.example_button),
-            (3, self.ai_button),
             (4, self.export_button),
             (5, self.copy_button),
         ):
@@ -821,12 +792,6 @@ class PseudocodeApp:
             return
         self.editor.edit_modified(False)
         self._dirty = True
-        if self._ai_source is not None and self._ai_source != self.editor.get(
-            "1.0", "end-1c"
-        ):
-            self._ai_source = None
-            self._ai_classes = {}
-            self._rendered_source = None
         self._update_title()
         self._schedule_preview()
         self._update_position()
@@ -870,21 +835,17 @@ class PseudocodeApp:
 
         if not source.strip():
             self._set_preview_message("Paste pseudocode for a live preview.", "muted")
-            self._set_status("Cambridge highlighting")
+            self._set_status(f"{self.dialect.get()} highlighting")
             return
 
         try:
             if len(source) > _PREVIEW_CHAR_LIMIT:
                 raise ValueError(f"Preview limit: {_PREVIEW_CHAR_LIMIT:,} characters.")
-            if source == self._ai_source:
-                self._tokens = flexible_tokens(source)
-                self._highlighted = apply_classification(self._tokens, self._ai_classes)
-                mode = "AI highlighting"
-            else:
-                result = tokenise(source)
-                self._tokens, self._warnings = result.tokens, result.warnings
-                self._highlighted = highlight_tokens(self._tokens)
-                mode = "Cambridge highlighting"
+            dialect = DIALECTS[self.dialect.get()]
+            result = dialect.parse(source)
+            self._tokens, self._warnings = result.tokens, result.warnings
+            self._highlighted = highlight_tokens(self._tokens, dialect=dialect)
+            mode = f"{self.dialect.get()} highlighting"
         except (ValueError, tk.TclError) as error:
             self._preview_error = True
             self._preview_error_message = str(error)
@@ -1130,144 +1091,6 @@ class PseudocodeApp:
             return
         self._set_status("Formatted text copied")
 
-    def _open_ai(self) -> None:
-        if self._ai_dialog is not None:
-            self._ai_dialog.lift()
-            return
-        if self._ai_job is not None:
-            return
-
-        source = self.editor.get("1.0", "end-1c")
-        if not source.strip() or len(source) > SOURCE_LIMIT:
-            messagebox.showinfo(
-                "AI Highlighting",
-                f"Enter between 1 and {SOURCE_LIMIT:,} characters first.",
-                parent=self.root,
-            )
-            return
-
-        dialog = tk.Toplevel(self.root)
-        self._ai_dialog = dialog
-        dialog.title("AI Highlighting")
-        dialog.transient(self.root)
-        dialog.resizable(False, False)
-        fields = ttk.Frame(dialog, padding=20)
-        fields.grid(sticky="nsew")
-        fields.columnconfigure(1, weight=1)
-
-        provider = tk.StringVar(master=dialog, value="OpenAI")
-        model = tk.StringVar(master=dialog)
-        apiKey = tk.StringVar(master=dialog)
-        message = tk.StringVar(master=dialog)
-        chooser = ttk.Combobox(
-            fields, textvariable=provider, values=tuple(PROVIDERS), state="readonly"
-        )
-        modelEntry = ttk.Entry(fields, textvariable=model, width=30)
-        keyEntry = ttk.Entry(fields, textvariable=apiKey, show="•", width=30)
-        for row, (label, control) in enumerate(
-            (("Provider", chooser), ("Model ID", modelEntry), ("API key", keyEntry))
-        ):
-            ttk.Label(fields, text=label).grid(
-                row=row, column=0, sticky="w", padx=(0, 12)
-            )
-            control.grid(row=row, column=1, sticky="ew", pady=4)
-
-        ttk.Label(
-            fields,
-            text="Highlight sends this pseudocode to the selected provider. "
-            "The API key is used for this request only.",
-            wraplength=340,
-            justify="left",
-        ).grid(row=3, column=0, columnspan=2, sticky="w", pady=(10, 4))
-        ttk.Label(
-            fields,
-            textvariable=message,
-            foreground=self.palette.error,
-            wraplength=340,
-        ).grid(row=4, column=0, columnspan=2, sticky="w")
-
-        def close() -> None:
-            apiKey.set("")
-            self._ai_dialog = None
-            dialog.destroy()
-
-        def submit() -> None:
-            name = provider.get()
-            identifier = model.get().strip()
-            key = apiKey.get().strip()
-            if not identifier or not key:
-                message.set("Enter the provider's model ID and API key.")
-                (modelEntry if not identifier else keyEntry).focus_set()
-                return
-            close()
-            self._start_ai(name, identifier, key, source)
-
-        actions = ttk.Frame(fields)
-        actions.grid(row=5, column=0, columnspan=2, sticky="e", pady=(12, 0))
-        if source == self._ai_source:
-
-            def reset() -> None:
-                close()
-                self._ai_source = None
-                self._ai_classes = {}
-                self._rendered_source = None
-                self._refresh_preview()
-
-            ttk.Button(actions, text="Use Cambridge", command=reset).pack(
-                side="left", padx=(0, 10)
-            )
-        ttk.Button(actions, text="Cancel", command=close).pack(side="left", padx=(0, 6))
-        ttk.Button(actions, text="Highlight", command=submit, default="active").pack(
-            side="left"
-        )
-        dialog.bind("<Escape>", lambda _event: close())
-        modelEntry.bind("<Return>", lambda _event: submit())
-        keyEntry.bind("<Return>", lambda _event: submit())
-        dialog.protocol("WM_DELETE_WINDOW", close)
-        dialog.wait_visibility()
-        dialog.grab_set()
-        modelEntry.focus_set()
-
-    def _start_ai(self, provider: str, model: str, key: str, source: str) -> None:
-        result: SimpleQueue[dict[str, Colour] | ClassificationError] = SimpleQueue()
-        self._ai_job = result
-        self.ai_button.state(["disabled"])
-        self.ai_button.configure(text="Highlighting…")
-        self._set_status(f"Classifying with {provider}…")
-
-        def request() -> None:
-            try:
-                result.put(classify(provider, model, key, source))
-            except ClassificationError as error:
-                # exception tracebacks can hold the request arguments
-                result.put(ClassificationError(str(error)))
-
-        Thread(target=request, daemon=True).start()
-        self.root.after(75, lambda: self._finish_ai(result, source))
-
-    def _finish_ai(
-        self, result: SimpleQueue[dict[str, Colour] | ClassificationError], source: str
-    ) -> None:
-        try:
-            outcome = result.get_nowait()
-        except Empty:
-            self.root.after(75, lambda: self._finish_ai(result, source))
-            return
-
-        self._ai_job = None
-        self.ai_button.configure(text="AI Highlighting…")
-        self.ai_button.state(["!disabled"])
-        if self.editor.get("1.0", "end-1c") != source:
-            self._set_status("Pseudocode changed. Run AI Highlighting again.")
-        elif isinstance(outcome, ClassificationError):
-            self._set_status(str(outcome), error=True)
-        elif not outcome:
-            self._set_status("The provider returned no usable highlights.", error=True)
-        else:
-            self._ai_source, self._ai_classes = source, outcome
-            self._rendered_source = None
-            self._refresh_preview()
-
     def load_example(self) -> None:
         current = self.editor.get("1.0", "end-1c")
         if current.strip() and not messagebox.askyesno(
@@ -1277,7 +1100,7 @@ class PseudocodeApp:
         ):
             return
         self.editor.delete("1.0", "end")
-        self.editor.insert("1.0", _SAMPLE)
+        self.editor.insert("1.0", DIALECTS[self.dialect.get()].example)
         self.editor.edit_reset()
         self.editor.edit_modified(False)
         self._dirty = True
@@ -1441,17 +1264,16 @@ class PseudocodeApp:
             font=(self._ui_family, 11),
         )
         text.pack(fill="both", expand=True)
+        dialect = DIALECTS[self.dialect.get()]
         guide = (
             "Highlighting\n\n"
-            "Keywords and built-ins are bold. Procedure, function, class and "
-            "type names are recognised from declarations, from CALL, NEW and "
-            "INHERITS, and from an identifier followed by an opening "
-            "parenthesis.\n\n"
-            "Members after a dot are blue; numeric indices after a dot are "
-            "dark blue; comments are grey; strings are red.\n\n"
-            "Keywords and built-ins\n\n" + ", ".join(sorted(KEYWORDS)) + "\n\nInput\n\n"
-            "Tabs are supported. Strings use double quotes (straight or "
-            "curly) and cannot span a line. Comments start with //.\n\n"
+            "Choose a convention in the toolbar. Example loads a sample in "
+            "that style. Changing the convention keeps your text intact.\n\n"
+            "Keywords and callable names are bold. Members are blue, comments "
+            "are grey and strings are red.\n\n"
+            f"{self.dialect.get()} keywords and built-ins\n\n"
+            + ", ".join(sorted(dialect.keywords))
+            + "\n\n"
             "Export\n\n"
             "Save RTF writes a document you can open in Word, Pages or "
             "LibreOffice. Copy RTF puts the markup on the clipboard.\n"
@@ -1484,7 +1306,7 @@ class PseudocodeApp:
         messagebox.showinfo(
             f"About {APP_NAME}",
             f"{APP_NAME} {__version__}\n\n"
-            "Cambridge-style pseudocode to syntax-highlighted RTF.\n\n"
+            "Pseudocode to syntax-highlighted RTF.\n\n"
             f"{_PROJECT_URL}",
             parent=self.root,
         )

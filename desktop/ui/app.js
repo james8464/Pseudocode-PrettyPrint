@@ -1,17 +1,15 @@
 import { example, format, sliceRuns, toHtml, toRtf } from "./format.js";
-import { cleanRules, decodeRuleFile, dialects, isDialect, parseRules, readableRules } from "./dialects.js";
+import { decodeRuleFile, dialects, isDialect, parseRules, readableRules } from "./dialects.js";
 import { discardDraft, isCurrentDraft, loadDraft, loadSettings, newLocalId, saveDraft, saveSettings, sourceLimit } from "./workspace.js";
 
 const get = id => document.getElementById(id);
 const invoke = globalThis.__TAURI__?.core?.invoke;
 const source = get("source");
 const preview = get("preview");
-const dialog = get("ai-dialog");
 const maxPreview = 120_000;
 let sourceName = "";
 let initialExample = true;
 let saved = example;
-let aiRules = null;
 let draftTimer;
 let ownsDraft = false;
 const draftOwner = newLocalId();
@@ -20,8 +18,6 @@ let pendingDraft = loadDraft();
 let detachedDraftText = null;
 const settings = loadSettings();
 const dialectSelect = get("dialect");
-let aiPending = false;
-let revision = 0;
 let rendered = null;
 let statusTimer;
 let refreshTimer;
@@ -29,7 +25,6 @@ let renderedSource;
 let indexedSource;
 let lineStarts = [0];
 let displayedLineCount = 0;
-let displayedPreview = false;
 let previewRuns = [];
 
 const sourceLines = get("source-lines");
@@ -76,7 +71,6 @@ function currentExample() {
 updateDialectOptions();
 source.value = currentExample();
 saved = source.value;
-get("ai").hidden = !invoke;
 const hosted = /^(https?:)$/.test(globalThis.location?.protocol ?? "");
 get("offline-download").hidden = !hosted || Boolean(invoke);
 try {
@@ -158,6 +152,15 @@ function updatePreview(previousRuns, nextRuns) {
   preview.insertBefore(fragment, children[start] ?? null);
 }
 
+function lineNumbers(count) {
+  return Array.from({ length: count }, (_, index) => index + 1).join("\n");
+}
+
+function outputRuns() {
+  if (source.value.length <= maxPreview) return rendered.runs;
+  return format(source.value, selectedProfile()?.rules ?? null, baseDialect()).runs;
+}
+
 function refresh() {
   clearTimeout(refreshTimer);
   const text = source.value;
@@ -166,28 +169,29 @@ function refresh() {
   const empty = !text.trim();
   const oversized = text.length > maxPreview;
   const scroll = [preview.scrollLeft, preview.scrollTop];
-  const savedRules = selectedProfile()?.rules ?? null;
-  const activeRules = aiRules ? { ...savedRules, ...aiRules } : savedRules;
-  rendered = empty || oversized ? null : format(text, activeRules, baseDialect());
+  // bound live DOM work while keeping the entire source available for export
+  const previewText = oversized ? text.slice(0, maxPreview) : text;
+  rendered = empty || text.length > sourceLimit
+    ? null
+    : format(previewText, selectedProfile()?.rules ?? null, baseDialect());
   previewRuns = rendered?.runs ?? [];
-  if (rendered && text.endsWith("\n")) {
+  if (rendered && previewText.endsWith("\n")) {
     previewRuns = [...previewRuns, { text: "\n", role: "plain" }];
   }
   updatePreview(previousRuns, previewRuns);
   [preview.scrollLeft, preview.scrollTop] = scroll;
   indexLines(text);
   const lineCount = lineStarts.length;
-  const gutterCount = Math.min(lineCount, maxPreview);
-  if (displayedLineCount !== gutterCount) {
-    displayedLineCount = gutterCount;
-    sourceLines.textContent = Array.from(
-      { length: gutterCount }, (_, index) => index + 1,
-    ).join("\n");
-    previewLines.textContent = rendered ? sourceLines.textContent : "";
-  } else if (displayedPreview !== Boolean(rendered)) {
+  if (displayedLineCount !== lineCount) {
+    displayedLineCount = lineCount;
+    sourceLines.textContent = lineNumbers(lineCount);
+  }
+  if (oversized && rendered) {
+    const visibleLines = previewText.split("\n").length;
+    previewLines.textContent = lineNumbers(visibleLines);
+  } else if (previewLines.textContent !== (rendered ? sourceLines.textContent : "")) {
     previewLines.textContent = rendered ? sourceLines.textContent : "";
   }
-  displayedPreview = Boolean(rendered);
   sourceLines.scrollTop = source.scrollTop;
   previewLines.scrollTop = preview.scrollTop;
   get("empty").hidden = !empty;
@@ -195,13 +199,10 @@ function refresh() {
   updateSelectionCopy();
   get("export").disabled = !rendered;
   get("clear").disabled = !text;
-  get("ai").disabled = empty || aiPending || text.length > 12_000;
-  get("ai").title = text.length > 12_000 ? "AI accepts up to 12,000 characters" : "";
-  get("mode").hidden = !aiRules;
-  get("save-ai-rules").hidden = !aiRules;
   get("file-name").textContent = sourceName || "Untitled";
   get("document-state").textContent = initialExample ? "Example" : (text === saved ? "" : "Edited");
-  if (oversized) status("Live preview is limited to 120,000 characters.", true);
+  if (text.length > sourceLimit) status("The document exceeds 2 million characters. Save the source to keep your edits.", true);
+  else if (oversized && rendered) status("Preview shows the first 120,000 characters. Copy and export include all lines.");
   else if (rendered?.firstWarning) status(rendered.firstWarning + ` · ${rendered.warnings} warning(s)`, true);
   else status(empty ? "Ready" : `${lineCount} ${lineCount === 1 ? "line" : "lines"}`);
   updatePosition();
@@ -239,8 +240,6 @@ function setSource(text, name = "", isExample = false) {
   sourceName = name;
   initialExample = isExample;
   saved = source.value;
-  aiRules = null;
-  revision++;
   source.setSelectionRange(0, 0);
   source.scrollTop = 0;
   preview.scrollTop = 0;
@@ -253,9 +252,7 @@ function canReplace() {
 }
 
 function changed() {
-  revision++;
   initialExample = false;
-  aiRules = null;
   clearTimeout(draftTimer);
   draftTimer = setTimeout(persistDraft, 250);
   clearTimeout(refreshTimer);
@@ -319,7 +316,7 @@ function download(text, name, type) {
 async function save(rich) {
   if (rich && source.value !== renderedSource) refresh();
   if (rich && !rendered) return;
-  const text = rich ? toRtf(rendered.runs, get("output-palette").value) : source.value;
+  const text = rich ? toRtf(outputRuns(), get("output-palette").value) : source.value;
   const base = sourceName?.replace(/\.[^.]+$/, "") || "Pseudocode";
   const suggested = rich ? `${base}.rtf` : (sourceName || "Pseudocode.txt");
   try {
@@ -383,7 +380,8 @@ async function copyFormatted(selectionOnly) {
   const end = source.selectionEnd;
   if (selectionOnly && start === end) return;
   const text = selectionOnly ? source.value.slice(start, end) : source.value;
-  const runs = selectionOnly ? sliceRuns(rendered.runs, start, end) : rendered.runs;
+  const allRuns = outputRuns();
+  const runs = selectionOnly ? sliceRuns(allRuns, start, end) : allRuns;
   const html = toHtml(runs, get("output-palette").value);
   try {
     if (invoke) await invoke("copy_formatted", { text, html });
@@ -406,54 +404,6 @@ async function copyFormatted(selectionOnly) {
     status(`Couldn’t copy formatted text. ${error.message ?? error}`, true);
   }
 }
-
-get("ai").addEventListener("click", () => {
-  if (!invoke) return;
-  if (document.body.dataset.view === "edit") setLayout("split");
-  dialog.showModal();
-  get("model").focus();
-});
-get("cancel").addEventListener("click", () => dialog.close());
-dialog.addEventListener("close", () => { get("key").value = ""; });
-get("mode").addEventListener("click", () => {
-  revision++;
-  aiRules = null;
-  refresh();
-});
-get("ai-form").addEventListener("submit", async event => {
-  event.preventDefault();
-  const text = source.value;
-  const provider = get("provider").value;
-  const model = get("model").value.trim();
-  const key = get("key").value.trim();
-  if (!model || !key) return;
-  get("key").value = "";
-  dialog.close();
-  aiPending = true;
-  get("ai").disabled = true;
-  status(`Highlighting with ${provider}…`);
-  const atStart = revision;
-  try {
-    const response = await invoke("classify", { provider, model, key, text });
-    if (atStart !== revision) {
-      status("The text or dialect changed. Run AI Highlighting again.");
-    } else {
-      aiRules = cleanRules(response);
-      if (!Object.keys(aiRules).length) {
-        aiRules = null;
-        status("The provider returned no usable highlights.", true);
-        return;
-      }
-      refresh();
-      status("AI highlighting applied");
-    }
-  } catch (error) {
-    if (atStart === revision) status(String(error), true);
-  } finally {
-    aiPending = false;
-    get("ai").disabled = !source.value.trim() || source.value.length > 12_000;
-  }
-});
 
 document.addEventListener("keydown", event => {
   if (document.querySelector("dialog[open]") || event.altKey || !(event.metaKey || event.ctrlKey)) return;
@@ -482,11 +432,8 @@ globalThis.addEventListener("beforeunload", event => {
 refresh();
 if (pendingDraft) get("draft-dialog").showModal();
 
-// a changed dialect invalidates an in-flight provider result
 function applyDialect(dialect) {
   settings.dialect = dialect;
-  revision++;
-  aiRules = null;
   updateDialectOptions();
   const savedSettings = saveSettings(settings);
   persistDraft();
@@ -507,12 +454,12 @@ rulesBase.replaceChildren(...Object.entries(dialects).map(
   ([id, dialect]) => new Option(dialect.name, id),
 ));
 
-function openRules(fromAi) {
-  editingProfile = fromAi ? null : selectedProfile() ?? null;
-  get("rules-title").textContent = fromAi ? "Review AI rules" : "Highlighting rules";
+function openRules() {
+  editingProfile = selectedProfile() ?? null;
+  get("rules-title").textContent = "Highlighting rules";
   get("rules-name").value = editingProfile?.name ?? "";
-  rulesBase.value = editingProfile?.base ?? (fromAi ? baseDialect() : "general");
-  const rules = fromAi ? { ...selectedProfile()?.rules, ...aiRules } : editingProfile?.rules;
+  rulesBase.value = baseDialect();
+  const rules = editingProfile?.rules;
   get("rules-text").value = readableRules(rules ?? {});
   get("rules-error").hidden = true;
   get("delete-rules").hidden = !editingProfile;
@@ -520,8 +467,7 @@ function openRules(fromAi) {
   get("rules-name").focus();
 }
 
-get("rules").addEventListener("click", () => openRules(false));
-get("save-ai-rules").addEventListener("click", () => openRules(true));
+get("rules").addEventListener("click", openRules);
 get("cancel-rules").addEventListener("click", () => rulesDialog.close());
 const rulePicker = get("rule-picker");
 get("import-rules").addEventListener("click", () => rulePicker.click());

@@ -1,7 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod providers;
-
 use std::io::{Read, Write};
 
 use rfd::AsyncFileDialog;
@@ -156,7 +154,6 @@ fn main() {
             open_source,
             save_file,
             copy_formatted,
-            providers::classify,
             finish_startup_check
         ])
         .run(tauri::generate_context!())

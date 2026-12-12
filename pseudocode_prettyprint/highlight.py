@@ -10,20 +10,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from pseudocode_prettyprint.constants import Colour
-from pseudocode_prettyprint.tokeniser import Token, TokenKind, is_keyword
-
-# identifiers introduced by these keywords are callable/type names.  This is
-# a small declaration-aware symbol table, not a capitalisation heuristic
-_DECLARATION_KEYWORDS = frozenset(
-    {
-        "PROCEDURE",
-        "FUNCTION",
-        "TYPE",
-        "CLASS",
-        "NEW",
-        "INHERITS",
-    }
-)
+from pseudocode_prettyprint.dialects import CAMBRIDGE, Dialect
+from pseudocode_prettyprint.tokeniser import Token, TokenKind
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,14 +47,12 @@ def _next_non_ws_indices(tokens: Sequence[Token]) -> list[int | None]:
 def _find_callables(
     tokens: Sequence[Token],
     next_non_ws: Sequence[int | None],
+    declarations: frozenset[str],
 ) -> frozenset[str]:
     """Collect case-folded names introduced by declaration keywords."""
     callables: set[str] = set()
     for index, token in enumerate(tokens):
-        if (
-            token.kind is TokenKind.IDENT
-            and token.text.upper() in _DECLARATION_KEYWORDS
-        ):
+        if token.kind is TokenKind.IDENT and token.text.upper() in declarations:
             nextIndex = next_non_ws[index]
             if nextIndex is not None:
                 nextToken = tokens[nextIndex]
@@ -75,7 +61,9 @@ def _find_callables(
     return frozenset(callables)
 
 
-def highlight_tokens(tokens: Sequence[Token]) -> tuple[HighlightedToken, ...]:
+def highlight_tokens(
+    tokens: Sequence[Token], *, dialect: Dialect = CAMBRIDGE
+) -> tuple[HighlightedToken, ...]:
     """Classify every token for syntax highlighting.
 
     Whitespace keeps ``colour=None`` so a renderer can let it inherit the
@@ -83,7 +71,7 @@ def highlight_tokens(tokens: Sequence[Token]) -> tuple[HighlightedToken, ...]:
     """
 
     next_non_ws = _next_non_ws_indices(tokens)
-    callables = _find_callables(tokens, next_non_ws)
+    callables = _find_callables(tokens, next_non_ws, dialect.declarations)
 
     afterDot = False
     afterCallKw = False
@@ -114,7 +102,7 @@ def highlight_tokens(tokens: Sequence[Token]) -> tuple[HighlightedToken, ...]:
             afterDot = afterCallKw = afterImport = False
         elif kind is TokenKind.IDENT:
             upper = text.upper()
-            if is_keyword(text):
+            if upper in dialect.keywords:
                 colour = Colour.KEYWORD
                 bold = True
                 afterCallKw = upper == "CALL"

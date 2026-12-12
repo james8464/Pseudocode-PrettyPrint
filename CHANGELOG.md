@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.0
+
+- Added AP CSP, IB and Structured English alongside Cambridge, OCR and AQA.
+- Removed AI highlighting, provider requests and key entry. Existing saved rules still work.
+- Enabled formatted copy and RTF export for documents beyond the live preview limit.
+
 ## 2.2.0
 
 - Redesigned the editor, toolbar and dialogs across desktop and browser editions.

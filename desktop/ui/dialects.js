@@ -54,6 +54,52 @@ FOR number ← 1 TO 5
 ENDFOR
 OUTPUT total`,
   },
+  apcsp: {
+    name: "AP CSP",
+    keywords: wordSet(`
+      AND APPEND CAN_MOVE DISPLAY EACH ELSE FALSE FOR IF IN INPUT INSERT LENGTH
+      MOD MOVE_FORWARD NOT OR PROCEDURE RANDOM REMOVE REPEAT RETURN ROTATE_LEFT
+      ROTATE_RIGHT TIMES TRUE UNTIL
+    `),
+    declarations: wordSet("PROCEDURE"),
+    example: `numbers ← [1, 2, 3, 4, 5]
+total ← 0
+FOR EACH number IN numbers
+{
+    total ← total + number
+}
+DISPLAY(total)`,
+  },
+  ib: {
+    name: "IB",
+    keywords: wordSet(`
+      AND DIV ELSE END FALSE FROM IF INPUT LOOP MOD NOT OR OUTPUT RETURN THEN
+      TO TRUE UNTIL WHILE
+    `),
+    declarations: new Set(),
+    example: `TOTAL = 0
+loop NUMBER from 1 to 5
+    TOTAL = TOTAL + NUMBER
+end loop
+output TOTAL`,
+  },
+  structured: {
+    name: "Structured English",
+    keywords: wordSet(`
+      AND BEGIN CALL CASE COMPUTE DISPLAY DO ELSE END ENDCASE ENDFOR ENDIF
+      ENDWHILE FALSE FOR FROM FUNCTION GET IF IN INPUT NOT OF OR OTHERWISE
+      OUTPUT PERFORM PRINT PROCEDURE READ REPEAT RETURN SET START STEP STOP
+      THEN TO TRUE UNTIL WHEN WHILE WRITE
+    `),
+    declarations: wordSet("FUNCTION PROCEDURE"),
+    example: `BEGIN
+    SET total TO 0
+    FOR number FROM 1 TO 5
+        SET total TO total + number
+    END FOR
+    DISPLAY total
+END`,
+  },
   general: {
     name: "General",
     keywords: new Set(),

@@ -125,7 +125,6 @@ svg {
   background: var(--surface);
   box-shadow: 0 1px 3px #0001, 0 0 0 1px #80808022;
 }
-#ai { padding-inline: 9px; color: var(--focus); }
 button:hover:not(:disabled) { background: var(--hover); }
 button:active:not(:disabled) { filter: brightness(.9); }
 button:disabled { opacity: .48; }
