@@ -1,13 +1,15 @@
 [package]
 name = "pseudocode-prettyprint"
-version = "2.4.0"
+version = "2.5.0"
 edition = "2021"
 
 [build-dependencies]
 tauri-build = "2"
 
 [dependencies]
-arboard = { version = "3.6", default-features = false }
+base64 = "0.22"
+clipboard-rs = "0.3.6"
+image = { version = "0.25", default-features = false, features = ["png"] }
 rfd = "0.15"
 serde = { version = "1", features = ["derive"] }
 tauri = "2"

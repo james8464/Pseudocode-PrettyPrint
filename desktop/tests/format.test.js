@@ -108,3 +108,76 @@ test("course conventions classify identifiers without touching quoted text", () 
     assert.equal(format(keyword, null, "general").runs[0].role, "plain");
   }
 });
+
+test("themed exports share colours, font, emphasis, spacing and tab width", () => {
+  const { runs } = format('OUTPUT "hello"\n\t// note\nOUTPUT next');
+  const theme = {
+    colours: { keyword: "#123456" },
+    background: "#020304",
+    font: "Consolas",
+    size: 20,
+    tab: 2,
+    bold: false,
+    italic: true,
+    spacing: 1.5,
+    includeBackground: true,
+  };
+
+  const html = toHtml(runs, theme);
+  assert(html.includes("font-family:'Consolas'"));
+  assert(html.includes("font-size:15pt"));
+  assert(html.includes("line-height:1.5"));
+  assert(html.includes("background-color:#020304"));
+  assert(html.includes("color:#123456"));
+  assert(html.includes("<br>&nbsp;&nbsp;</span>"));
+  assert(html.includes("font-style:italic"));
+  assert(!html.includes("font-weight:bold"));
+
+  const rtf = toRtf(runs, theme);
+  assert(rtf.includes("\\fmodern Consolas;"));
+  assert(rtf.includes("\\fs30\\sl-450"));
+  assert(rtf.includes("\\deftab360"));
+  assert(rtf.includes("\\red18\\green52\\blue86;"));
+  assert(rtf.includes("\\red2\\green3\\blue4;"));
+  assert(rtf.includes("\\highlight8"));
+  assert(rtf.includes("\\b0\\i // note"));
+  assert(rtf.includes("\\b0\\i0 OUTPUT"));
+
+  theme.includeBackground = false;
+  assert(!toHtml(runs, theme).includes("background-color"));
+  assert(!toRtf(runs, theme).includes("\\highlight"));
+});
+
+test("saved appearance fields cannot insert markup into an export", () => {
+  const { runs } = format("OUTPUT 23");
+  const theme = {
+    font: 'Menlo;}\\field{fake',
+    background: '"><script>fake</script>',
+    colours: { keyword: 'red;" onclick="fake()' },
+    size: 1e99,
+    spacing: '1px"><script>fake</script>',
+  };
+  const html = toHtml(runs, theme);
+  const rtf = toRtf(runs, theme);
+  assert(!html.includes("fake"));
+  assert(!rtf.includes("fake"));
+  assert(html.includes("font-size:10.5pt"));
+  assert(rtf.includes("\\fmodern Menlo;"));
+});
+
+test("forward references respect declaration boundaries, comments and quoted names", () => {
+  const text = 'Draw\nFUNCTION Draw(x)\n// FUNCTION Hide\rHide\n"FUNCTION Skip"\nSkip';
+  const { runs } = format(text);
+  assert.equal(runs.map(run => run.text).join(""), text);
+  const names = runs.filter(run => run.role === "callable").map(run => run.text);
+  assert.deepEqual(names, ["Draw", "Draw"]);
+});
+
+test("long lines of unfinished smart quotes preserve the next line", () => {
+  const text = "“".repeat(30000) + "\nOUTPUT “done”";
+  const { runs, warnings } = format(text);
+  assert.equal(warnings, 30000);
+  assert.equal(runs.at(-1).role, "string");
+  assert.equal(runs.at(-1).text, "“done”");
+  assert.equal(runs.map(run => run.text).join(""), text);
+});

@@ -18,11 +18,33 @@ Choose **Source**, **Split** or **Preview** in the toolbar. In Split view, drag 
 
 Turn on **Wrap lines** to fit long lines to the pane. Turn it off to see line numbers again.
 
-Select text in the source pane and choose **Copy Selection** to copy just that excerpt. For grayscale handouts, choose **High-contrast print** from the **Colour** menu before copying or exporting.
+## Choose a theme
 
-Select **Copy Formatted** to paste the highlighted text into a document. Select **Export RTF** to download it as a formatted file. To save the original text, select the down arrow beside **Open**, or press **⌘S** on Mac or **Ctrl+S** on Windows.
+Use the palette menu next to **Customise…** to switch between PrettyPrint, Codex, Cursor, GitHub Light or Dark, Vercel, Xcode Light or Dark, Nord, Solar Light and High-contrast print. These are locally defined styles inspired by the named editors.
 
-For long documents, the preview shows the first 120,000 characters. **Copy Formatted** and **Export RTF** use the complete document.
+Choose **Customise…**, give your theme a name and click a colour swatch to change it. Adjust the font, size, spacing and tab width. Fonts use the ones installed on your device. Check **Export background** to keep the preview background, or clear it for a transparent PNG.
+
+![Customising colours and typography with a live sample](docs/screenshots/themes.png)
+
+Select **Save theme** to keep your theme in this browser or app. Open a saved theme with **Customise…** to update it, duplicate it or delete it.
+
+## Copy or export
+
+Use the arrow beside **Copy** or **Export** to choose a format. Then click the main part of the button. The editor remembers both choices independently.
+
+| To use your code in… | Choose |
+| --- | --- |
+| A document or email | Copy Formatted for styled HTML, or Copy RTF in the desktop app |
+| A slide or chat | Copy Image or Export PNG |
+| A website | Copy HTML code for the markup, or Export HTML for a web page |
+| A text editor | Copy Text or Export TXT |
+| A word processor | Export RTF in any edition |
+
+**RTF code** copies the raw file contents as text. For formatted pasting in a browser, use **Copy Formatted**. If your browser blocks clipboard access, export a file instead.
+
+Select text in the source pane and choose **Copy Selection** to copy just that excerpt in the chosen format. For a large image, copy smaller sections. Text exports include the complete document even when the preview stops at 120,000 characters.
+
+To save the original source, select the down arrow beside **Open**, or press **⌘S** on Mac or **Ctrl+S** on Windows.
 
 ## Create your own highlighting rules
 

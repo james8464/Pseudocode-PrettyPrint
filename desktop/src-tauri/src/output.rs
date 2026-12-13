@@ -1,0 +1,257 @@
+use std::io::Cursor;
+
+use base64::{engine::general_purpose::STANDARD, Engine};
+use clipboard_rs::common::{ContentData, RustImage};
+use clipboard_rs::{Clipboard, ClipboardContent, ClipboardContext, ContentFormat, RustImageData};
+use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
+
+// a short line of source can expand into a lot of inline colour declarations
+const MAX_DOCUMENT_BYTES: usize = 128 * 1024 * 1024;
+const MAX_PNG_BASE64: usize = 48_000_000;
+const MAX_EDGE: u32 = 8192;
+const MAX_PIXELS: u64 = 8_000_000;
+const IMAGE_ERROR: &str = "Could not read the PNG image.";
+const CLIPBOARD_ERROR: &str = "The system clipboard is unavailable.";
+
+pub struct Export {
+    pub title: &'static str,
+    pub filter: &'static str,
+    pub extension: &'static str,
+    pub bytes: Vec<u8>,
+}
+
+fn check_document(text: &str) -> Result<(), String> {
+    if text.len() > MAX_DOCUMENT_BYTES {
+        return Err("The formatted document is too large. Try a smaller selection.".into());
+    }
+    Ok(())
+}
+
+fn check_rtf(rtf: &str) -> Result<(), String> {
+    check_document(rtf)?;
+    if !rtf.starts_with("{\\rtf1") || !rtf.trim_end().ends_with('}') || rtf.contains('\0') {
+        return Err("Could not read the rich text.".into());
+    }
+    Ok(())
+}
+
+fn decode_png(encoded: String) -> Result<(Vec<u8>, DynamicImage), String> {
+    if encoded.len() > MAX_PNG_BASE64 {
+        return Err("The PNG image is too large.".into());
+    }
+    let bytes = STANDARD.decode(encoded).map_err(|_| IMAGE_ERROR)?;
+
+    // check the header before allocating a full canvas for the pixels
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(MAX_EDGE);
+    limits.max_image_height = Some(MAX_EDGE);
+    limits.max_alloc = Some(64 * 1024 * 1024);
+    let mut reader = ImageReader::with_format(Cursor::new(&bytes), ImageFormat::Png);
+    reader.limits(limits);
+    let decoder = reader.into_decoder().map_err(|_| IMAGE_ERROR)?;
+    let (width, height) = decoder.dimensions();
+    if u64::from(width) * u64::from(height) > MAX_PIXELS {
+        return Err("Select fewer lines or reduce the image scale.".into());
+    }
+    let image = DynamicImage::from_decoder(decoder).map_err(|_| IMAGE_ERROR)?;
+    Ok((bytes, image))
+}
+
+impl Export {
+    pub fn prepare(
+        text: String,
+        format: Option<&str>,
+        rich: bool,
+        rules: bool,
+    ) -> Result<Self, String> {
+        // older callers still pass the original rich and rule flags
+        let fallback = if rules {
+            "json"
+        } else if rich {
+            "rtf"
+        } else {
+            "txt"
+        };
+        let extension = format.unwrap_or(fallback);
+        let (title, filter, extension) = match extension {
+            "txt" => ("Save Pseudocode", "Text", "txt"),
+            "json" => ("Export Highlighting Rules", "PrettyPrint rules", "json"),
+            "rtf" => ("Export RTF", "Rich Text Format", "rtf"),
+            "html" => ("Export HTML", "HTML document", "html"),
+            "png" => ("Export PNG", "PNG image", "png"),
+            _ => return Err("Choose a supported export format.".into()),
+        };
+
+        let bytes = if extension == "png" {
+            // preserve the original PNG including transparency and colour profile
+            decode_png(text)?.0
+        } else {
+            if extension == "rtf" {
+                check_rtf(&text)?;
+            } else {
+                check_document(&text)?;
+            }
+            text.into_bytes()
+        };
+        Ok(Self {
+            title,
+            filter,
+            extension,
+            bytes,
+        })
+    }
+
+    pub fn suggested_name(&self, name: String) -> String {
+        // a suggested name should never select a directory on the user's behalf
+        if name.trim_matches([' ', '.']).is_empty()
+            || name.contains(['/', '\\', ':'])
+            || name.chars().any(char::is_control)
+            || name.len() > 255
+        {
+            return format!("Pseudocode.{}", self.extension);
+        }
+        name
+    }
+}
+
+fn clipboard() -> Result<ClipboardContext, String> {
+    ClipboardContext::new().map_err(|_| CLIPBOARD_ERROR.to_owned())
+}
+
+fn copy_document(rich: ClipboardContent, text: String) -> Result<(), String> {
+    check_document(&text)?;
+    let clipboard = clipboard()?;
+    let format = rich.get_format();
+    // use one write so the plain fallback doesn't replace the styled version
+    clipboard
+        .set(vec![rich, ClipboardContent::Text(text)])
+        .map_err(|_| CLIPBOARD_ERROR)?;
+    if !clipboard.has(format) || !clipboard.has(ContentFormat::Text) {
+        return Err("Could not copy both formats. Try exporting a file instead.".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn copy_formatted(text: String, html: String) -> Result<(), String> {
+    check_document(&html)?;
+    copy_document(ClipboardContent::Html(html), text)
+}
+
+#[tauri::command]
+pub async fn copy_rtf(text: String, rtf: String) -> Result<(), String> {
+    check_rtf(&rtf)?;
+    copy_document(ClipboardContent::Rtf(rtf), text)
+}
+
+#[tauri::command]
+pub async fn copy_text(text: String) -> Result<(), String> {
+    check_document(&text)?;
+    clipboard()?
+        .set_text(text)
+        .map_err(|_| CLIPBOARD_ERROR.into())
+}
+
+#[tauri::command]
+pub async fn copy_image(png: String) -> Result<(), String> {
+    let (_, image) = decode_png(png)?;
+    let clipboard = clipboard()?;
+    clipboard
+        .set_image(RustImageData::from_dynamic_image(image))
+        .map_err(|_| CLIPBOARD_ERROR)?;
+    if !clipboard.has(ContentFormat::Image) {
+        return Err("Could not copy the image. Try exporting a PNG instead.".into());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    fn native_clipboard_round_trip_on_github_actions() {
+        // never replace a developer's clipboard during a local test run
+        if std::env::var("GITHUB_ACTIONS").as_deref() != Ok("true") {
+            return;
+        }
+
+        // keep these together so parallel tests can't overwrite each other
+        tauri::async_runtime::block_on(async {
+            let board = clipboard().unwrap();
+            let text = "OUTPUT α";
+            copy_text(text.into()).await.unwrap();
+            assert_eq!(board.get_text().unwrap(), text);
+
+            let html = "<b>OUTPUT</b> α";
+            copy_formatted(text.into(), html.into()).await.unwrap();
+            assert_eq!(board.get_text().unwrap(), text);
+            assert!(board.get_html().unwrap().contains(html));
+
+            let rtf = r"{\rtf1\ansi\b OUTPUT\b0 \u945?}";
+            copy_rtf(text.into(), rtf.into()).await.unwrap();
+            assert_eq!(board.get_text().unwrap(), text);
+            #[cfg(target_os = "macos")]
+            let bytes = board.get_buffer("public.rtf").unwrap();
+            #[cfg(target_os = "windows")]
+            let bytes = board.get_buffer("Rich Text Format").unwrap();
+            assert!(bytes.starts_with(rtf.as_bytes()));
+
+            let bytes = include_bytes!("../icons/icon.png");
+            let expected = RustImageData::from_bytes(bytes).unwrap();
+            copy_image(STANDARD.encode(bytes)).await.unwrap();
+            assert_eq!(board.get_image().unwrap().get_size(), expected.get_size());
+            board.clear().unwrap();
+        });
+    }
+
+    #[test]
+    fn png_export_preserves_original_bytes() {
+        let bytes = include_bytes!("../icons/icon.png");
+        let export = Export::prepare(STANDARD.encode(bytes), Some("png"), false, false).unwrap();
+        assert_eq!(export.bytes, bytes);
+        assert_eq!(export.extension, "png");
+    }
+
+    #[test]
+    fn malformed_images_and_unsupported_formats_are_rejected() {
+        for encoded in ["%%%".to_owned(), STANDARD.encode(b"not an image")] {
+            assert!(decode_png(encoded).is_err());
+        }
+        assert!(Export::prepare(String::new(), Some("exe"), false, false).is_err());
+        assert!(Export::prepare(String::from("plain"), Some("rtf"), true, false).is_err());
+    }
+
+    #[test]
+    fn oversized_image_dimensions_are_rejected_even_when_compressed() {
+        let mut bytes = Cursor::new(Vec::new());
+        DynamicImage::new_luma8(MAX_EDGE + 1, 1)
+            .write_to(&mut bytes, ImageFormat::Png)
+            .unwrap();
+        assert!(decode_png(STANDARD.encode(bytes.into_inner())).is_err());
+    }
+
+    #[test]
+    fn file_dialog_uses_a_leaf_name() {
+        let export = Export::prepare(String::from("<p>α</p>"), Some("html"), true, false).unwrap();
+        assert_eq!(export.bytes, "<p>α</p>".as_bytes());
+        for name in ["..", "dir/document", "C:\\file", "NUL:stream", "a\0b"] {
+            assert_eq!(export.suggested_name(name.into()), "Pseudocode.html");
+        }
+        assert_eq!(export.suggested_name("α.html".into()), "α.html");
+    }
+
+    #[test]
+    fn legacy_save_flags_still_select_the_right_format() {
+        let rtf = String::from("{\\rtf1 Hello}\n");
+        assert_eq!(
+            Export::prepare(rtf, None, true, false).unwrap().extension,
+            "rtf"
+        );
+        let rules = Export::prepare("{}".into(), None, false, true).unwrap();
+        assert_eq!(rules.extension, "json");
+        let source = Export::prepare("α".into(), None, false, false).unwrap();
+        assert_eq!(source.extension, "txt");
+    }
+}

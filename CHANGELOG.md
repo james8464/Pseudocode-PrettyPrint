@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.5.0
+
+- Added 11 theme presets and a live editor for saving, duplicating and deleting custom themes.
+- Added separate copy and export menus with PNG, HTML, rich text and plain text options.
+- Reduced formatter memory use, validated theme settings and bounded image decoding.
+- Added native clipboard round-trip checks and browser tests for saved themes and exports.
+
 ## 2.4.0
 
 - Added a resizable split view with keyboard controls and a double-click reset.

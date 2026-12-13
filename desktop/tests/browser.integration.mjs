@@ -395,3 +395,145 @@ test("dialog actions keep their accent colour in both appearances", async () => 
   }
   await page.close();
 });
+
+test("saved themes survive offline reloads and copies can be edited independently", async () => {
+  const page = await browser.newPage({ offline: true });
+  await page.goto(pathToFileURL(documentPath).href);
+  const menu = page.locator("#output-palette");
+  const customise = page.locator("#customise");
+  const save = page.getByRole("button", { name: "Save theme", exact: true });
+  const keyword = page.locator("#preview .code-keyword").first();
+  const colour = () => keyword.evaluate(element => getComputedStyle(element).color);
+
+  await menu.selectOption("xcode-dark");
+  await customise.click();
+  assert.equal(await page.locator("#theme-base").inputValue(), "xcode-dark");
+  await page.locator("#theme-name").fill("Lecture notes");
+  await page.locator("#theme-size").fill("19");
+  await page.locator("#colour-keyword").fill("#33bb77");
+  await save.click();
+  await page.reload();
+  const original = await menu.inputValue();
+  assert.equal(await page.locator("#output-palette option:checked").textContent(), "Lecture notes");
+  assert.equal(await colour(), "rgb(51, 187, 119)");
+  assert.equal(await keyword.evaluate(element => getComputedStyle(element).fontSize), "19px");
+
+  await customise.click();
+  await page.locator("#theme-duplicate").click();
+  await page.locator("#theme-name").fill("Revision");
+  await page.locator("#colour-keyword").fill("#aabbcc");
+  await save.click();
+  assert.equal(await colour(), "rgb(170, 187, 204)");
+  await customise.click();
+  page.once("dialog", dialog => dialog.accept());
+  await page.locator("#theme-delete").click();
+  await page.reload();
+  assert.equal(await menu.locator("option").filter({ hasText: "Revision" }).count(), 0);
+  await menu.selectOption(original);
+  assert.equal(await colour(), "rgb(51, 187, 119)");
+  await page.close();
+});
+
+async function exportDocument(page, format) {
+  await page.locator("#export-format").selectOption(format);
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.locator("#export").click(),
+  ]);
+  assert(file.suggestedFilename().endsWith("." + format));
+  return readFile(await file.path());
+}
+
+test("HTML exports escape source markup and clipboard code stays plain text", async () => {
+  const page = await browser.newPage({ permissions: ["clipboard-read", "clipboard-write"] });
+  await page.goto(url);
+  const text = 'OUTPUT "<script>alert(1)</script> & α"';
+  await page.locator("#source").fill(text);
+  await page.locator("#output-palette").selectOption("xcode-dark");
+  const html = (await exportDocument(page, "html")).toString();
+  const result = await page.evaluate(markup => {
+    const doc = new DOMParser().parseFromString(markup, "text/html");
+    return { scripts: doc.scripts.length, body: doc.body.textContent.trim() };
+  }, html);
+  assert.equal(result.scripts, 0);
+  assert.equal(result.body, text);
+  assert.match(html, /#ff7ab2/i);
+  assert.equal((await exportDocument(page, "txt")).toString(), text);
+
+  for (const format of ["markup", "rtfcode", "txt"]) {
+    await page.locator("#copy-format").selectOption(format);
+    await page.evaluate(() => navigator.clipboard.writeText("waiting"));
+    await page.locator("#copy").click();
+    await page.waitForFunction(async () => await navigator.clipboard.readText() !== "waiting");
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    if (format === "markup") {
+      assert.match(copied, /&lt;script&gt;/);
+      assert.match(copied, /#ff7ab2/i);
+    } else if (format === "rtfcode") {
+      assert(copied.startsWith("{\\rtf1"));
+      assert(copied.includes("\\red255\\green122\\blue178"));
+    } else {
+      assert.equal(copied, text);
+    }
+  }
+  await page.close();
+});
+
+test("PNG export renders the document while Copy Selection renders just the excerpt", async () => {
+  const page = await browser.newPage({ permissions: ["clipboard-read", "clipboard-write"] });
+  await page.goto(url);
+  await page.locator("#source").fill('OUTPUT "α ← 😀"\nOUTPUT 42');
+  await page.locator("#output-palette").selectOption("xcode-dark");
+  const file = await exportDocument(page, "png");
+  assert.equal(file.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  // the PNG header stores the width and height in big-endian order
+  const fullHeight = file.readUInt32BE(20);
+  await page.evaluate(() => navigator.clipboard.writeText("waiting"));
+  await page.locator("#copy-format").selectOption("png");
+  await page.locator("#source").evaluate(element => element.setSelectionRange(0, 6));
+  await page.locator("#copy-selection").click();
+  await page.waitForFunction(async () => {
+    const [item] = await navigator.clipboard.read();
+    return item?.types.includes("image/png");
+  });
+  const excerpt = await page.evaluate(async () => {
+    const [item] = await navigator.clipboard.read();
+    const image = await createImageBitmap(await item.getType("image/png"));
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("2d");
+    context.drawImage(image, 0, 0);
+    const corner = context.getImageData(0, 0, 1, 1);
+    return { height: image.height, background: Array.from(corner.data) };
+  });
+  assert(excerpt.height > 0 && excerpt.height < fullHeight);
+  assert.deepEqual(excerpt.background, [41, 42, 48, 255]);
+  await page.close();
+});
+
+test("desktop clipboard commands receive real RTF and PNG payloads", async () => {
+  const page = await browser.newPage();
+  await page.addInitScript(() => {
+    window.calls = {};
+    window.__TAURI__ = {
+      core: {
+        async invoke(command, args) {
+          window.calls[command] = args;
+        },
+      },
+    };
+  });
+  await page.goto(url);
+  await page.locator("#source").fill("OUTPUT 42");
+  await page.locator("#copy-format").selectOption("rtf");
+  await page.locator("#copy").click();
+  await page.waitForFunction(() => window.calls.copy_rtf);
+  const rich = await page.evaluate(() => window.calls.copy_rtf);
+  assert.equal(rich.text, "OUTPUT 42");
+  assert(rich.rtf.startsWith("{\\rtf1"));
+  await page.locator("#copy-format").selectOption("png");
+  await page.locator("#copy").click();
+  await page.waitForFunction(() => window.calls.copy_image);
+  const png = await page.evaluate(() => window.calls.copy_image.png);
+  assert.equal(Buffer.from(png, "base64").subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  await page.close();
+});

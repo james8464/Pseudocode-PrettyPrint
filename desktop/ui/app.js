@@ -1,8 +1,20 @@
+import { setupAppearance } from "./appearance.js";
+import { renderPng } from "./image.js";
+import { readLocal, writeLocal } from "./workspace.js";
 import { example, format, sliceRuns, toHtml, toRtf } from "./format.js";
 import { decodeRuleFile, dialects, isDialect, parseRules, readableRules } from "./dialects.js";
-import { discardDraft, isCurrentDraft, loadDraft, loadSettings, newLocalId, saveDraft, saveSettings, sourceLimit } from "./workspace.js";
+import {
+  discardDraft,
+  isCurrentDraft,
+  loadDraft,
+  loadSettings,
+  newLocalId,
+  saveDraft,
+  saveSettings,
+  sourceLimit,
+} from "./workspace.js";
 
-const get = id => document.getElementById(id);
+const get = (id) => document.getElementById(id);
 const invoke = globalThis.__TAURI__?.core?.invoke;
 const source = get("source");
 const preview = get("preview");
@@ -52,7 +64,7 @@ let splitPercent = 50;
 function resizePanes(percent) {
   // keep both headers usable when the window narrows
   const minPaneWidth = 278;
-  const minimum = Math.min(50, Math.ceil(100 * minPaneWidth / workspace.clientWidth));
+  const minimum = Math.min(50, Math.ceil((100 * minPaneWidth) / workspace.clientWidth));
   splitPercent = Math.max(minimum, Math.min(100 - minimum, percent));
   workspace.style.setProperty("--split", splitPercent + "%");
   divider.setAttribute("aria-valuemin", minimum);
@@ -60,16 +72,18 @@ function resizePanes(percent) {
   divider.setAttribute("aria-valuenow", splitPercent);
 }
 
-divider.addEventListener("pointerdown", event => {
+divider.addEventListener("pointerdown", (event) => {
   if (event.button === 0) divider.setPointerCapture(event.pointerId);
 });
-divider.addEventListener("pointermove", event => {
-  if (!divider.hasPointerCapture(event.pointerId)) return;
+divider.addEventListener("pointermove", (event) => {
+  if (!divider.hasPointerCapture(event.pointerId)) {
+    return;
+  }
   const bounds = workspace.getBoundingClientRect();
-  resizePanes(Math.round(100 * (event.clientX - bounds.left) / bounds.width));
+  resizePanes(Math.round((100 * (event.clientX - bounds.left)) / bounds.width));
 });
 divider.addEventListener("dblclick", () => resizePanes(50));
-divider.addEventListener("keydown", event => {
+divider.addEventListener("keydown", (event) => {
   const widths = {
     ArrowLeft: splitPercent - 2,
     ArrowRight: splitPercent + 2,
@@ -86,7 +100,7 @@ resizePanes(splitPercent);
 window.addEventListener("resize", () => resizePanes(splitPercent));
 
 function selectedProfile() {
-  return settings.profiles.find(profile => profile.id === settings.dialect);
+  return settings.profiles.find((profile) => profile.id === settings.dialect);
 }
 
 function baseDialect() {
@@ -116,9 +130,7 @@ function fitPicker(select) {
   select.parentElement.dataset.label = label;
 }
 
-const outputPalette = get("output-palette");
-fitPicker(outputPalette);
-outputPalette.addEventListener("change", () => fitPicker(outputPalette));
+const currentTheme = setupAppearance(get, fitPicker, status);
 
 updateDialectOptions();
 source.value = currentExample();
@@ -129,7 +141,7 @@ get("offline-download").hidden = !hosted || Boolean(invoke);
 try {
   get("wrap").checked = localStorage.getItem("wrap") === "true";
 } catch {
-  // Preferences are optional in restricted webviews.
+  // storage can be disabled in private windows
 }
 document.documentElement.classList.toggle("wrap-lines", get("wrap").checked);
 
@@ -140,7 +152,9 @@ function status(message, error = false) {
 }
 
 function indexLines(text) {
-  if (text === indexedSource) return;
+  if (text === indexedSource) {
+    return;
+  }
   indexedSource = text;
   lineStarts = [0];
   // keep the index for cursor movements that don't change the document
@@ -155,8 +169,10 @@ function indexLines(text) {
 function updatePosition() {
   const text = source.value;
   indexLines(text);
-  const offset = source.selectionDirection === "backward" ? source.selectionStart : source.selectionEnd;
-  let low = 0, high = lineStarts.length - 1;
+  const offset =
+    source.selectionDirection === "backward" ? source.selectionStart : source.selectionEnd;
+  let low = 0,
+    high = lineStarts.length - 1;
   while (low < high) {
     const middle = Math.ceil((low + high) / 2);
     if (lineStarts[middle] <= offset) low = middle;
@@ -164,7 +180,7 @@ function updatePosition() {
   }
   let column = 1;
   for (let index = lineStarts[low]; index < offset; column++) {
-    index += text.codePointAt(index) > 0xFFFF ? 2 : 1;
+    index += text.codePointAt(index) > 0xffff ? 2 : 1;
   }
   get("position").textContent = `Ln ${low + 1}, Col ${column}`;
 }
@@ -178,8 +194,11 @@ function updatePreview(previousRuns, nextRuns) {
   while (start < previousEnd && start < nextEnd && matches(previousRuns[start], nextRuns[start])) {
     start++;
   }
-  while (previousEnd > start && nextEnd > start &&
-      matches(previousRuns[previousEnd - 1], nextRuns[nextEnd - 1])) {
+  while (
+    previousEnd > start &&
+    nextEnd > start &&
+    matches(previousRuns[previousEnd - 1], nextRuns[nextEnd - 1])
+  ) {
     previousEnd--;
     nextEnd--;
   }
@@ -191,7 +210,9 @@ function updatePreview(previousRuns, nextRuns) {
     range.setEndAfter(children[previousEnd - 1]);
     range.deleteContents();
   }
-  if (nextEnd === start) return;
+  if (nextEnd === start) {
+    return;
+  }
   const fragment = document.createDocumentFragment();
   for (const { text, role } of nextRuns.slice(start, nextEnd)) {
     if (role === "plain") fragment.append(document.createTextNode(text));
@@ -210,7 +231,9 @@ function lineNumbers(count) {
 }
 
 function outputRuns() {
-  if (source.value.length <= maxPreview) return rendered.runs;
+  if (source.value.length <= maxPreview) {
+    return rendered.runs;
+  }
   return format(source.value, selectedProfile()?.rules ?? null, baseDialect()).runs;
 }
 
@@ -224,9 +247,10 @@ function refresh() {
   const scroll = [preview.scrollLeft, preview.scrollTop];
   // bound live DOM work while keeping the entire source available for export
   const previewText = oversized ? text.slice(0, maxPreview) : text;
-  rendered = empty || text.length > sourceLimit
-    ? null
-    : format(previewText, selectedProfile()?.rules ?? null, baseDialect());
+  rendered =
+    empty || text.length > sourceLimit
+      ? null
+      : format(previewText, selectedProfile()?.rules ?? null, baseDialect());
   previewRuns = rendered?.runs ?? [];
   if (rendered && previewText.endsWith("\n")) {
     previewRuns = [...previewRuns, { text: "\n", role: "plain" }];
@@ -256,20 +280,35 @@ function refresh() {
   get("clear").disabled = !text;
   get("file-name").textContent = sourceName || "Untitled";
   get("file-name").title = sourceName;
-  get("document-state").textContent = initialExample ? "Example" : (text === saved ? "" : "Edited");
-  if (text.length > sourceLimit) status("The document exceeds 2 million characters. Save the source to keep your edits.", true);
-  else if (oversized && rendered) status("Preview shows the first 120,000 characters. Copy and export include all lines.");
-  else if (rendered?.firstWarning) status(rendered.firstWarning + ` · ${rendered.warnings} warning(s)`, true);
-  else status(empty ? "Ready" : `${lineCount} ${lineCount === 1 ? "line" : "lines"}`);
+  get("document-state").textContent = initialExample ? "Example" : text === saved ? "" : "Edited";
+  showDocumentStatus();
   updatePosition();
+}
+
+function showDocumentStatus() {
+  const text = source.value;
+  const lineCount = lineStarts.length;
+  const empty = !rendered;
+  const oversized = text.length > maxPreview;
+  if (text.length > sourceLimit)
+    status("The document exceeds 2 million characters. Save the source to keep your edits.", true);
+  else if (oversized && rendered)
+    status("Preview shows the first 120,000 characters. Copy and export include all lines.");
+  else if (rendered?.firstWarning)
+    status(rendered.firstWarning + ` · ${rendered.warnings} warning(s)`, true);
+  else status(empty ? "Ready" : `${lineCount} ${lineCount === 1 ? "line" : "lines"}`);
 }
 
 function persistDraft() {
   clearTimeout(draftTimer);
-  if (pendingDraft) return true;
+  if (pendingDraft) {
+    return true;
+  }
 
   if (source.value !== saved) {
-    if (source.value === detachedDraftText) return true;
+    if (source.value === detachedDraftText) {
+      return true;
+    }
     detachedDraftText = null;
     const stored = saveDraft({
       owner: draftOwner,
@@ -319,15 +358,23 @@ function changed() {
 }
 source.addEventListener("input", changed);
 for (const event of ["select", "keyup", "click"]) source.addEventListener(event, updatePosition);
-source.addEventListener("scroll", () => { sourceLines.scrollTop = source.scrollTop; });
-preview.addEventListener("scroll", () => { previewLines.scrollTop = preview.scrollTop; });
-get("wrap").addEventListener("input", event => {
+source.addEventListener("scroll", () => {
+  sourceLines.scrollTop = source.scrollTop;
+});
+preview.addEventListener("scroll", () => {
+  previewLines.scrollTop = preview.scrollTop;
+});
+get("wrap").addEventListener("input", (event) => {
   document.documentElement.classList.toggle("wrap-lines", event.target.checked);
-  try { localStorage.setItem("wrap", String(event.target.checked)); } catch {}
+  try {
+    localStorage.setItem("wrap", String(event.target.checked));
+  } catch {}
 });
 
 get("open").addEventListener("click", async () => {
-  if (!canReplace()) return;
+  if (!canReplace()) {
+    return;
+  }
   try {
     if (invoke) {
       const file = await invoke("open_source");
@@ -337,12 +384,14 @@ get("open").addEventListener("click", async () => {
     status(String(error), true);
   }
 });
-get("file-picker").addEventListener("change", async event => {
+get("file-picker").addEventListener("change", async (event) => {
   const file = event.target.files[0];
   if (file) {
     try {
       const utf8 = new TextDecoder("utf-8", { fatal: true });
-      if (file.size > sourceLimit) throw new Error("Choose a file smaller than 2 MB.");
+      if (file.size > sourceLimit) {
+        throw new Error("Choose a file smaller than 2 MB.");
+      }
       setSource(utf8.decode(await file.arrayBuffer()), file.name);
     } catch (error) {
       status(error instanceof TypeError ? "The file is not valid UTF-8." : error.message, true);
@@ -369,42 +418,129 @@ function download(text, name, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-async function save(rich) {
-  if (rich && source.value !== renderedSource) refresh();
-  if (rich && !rendered) return;
-  const text = rich ? toRtf(outputRuns(), get("output-palette").value) : source.value;
-  const base = sourceName?.replace(/\.[^.]+$/, "") || "Pseudocode";
-  const suggested = rich ? `${base}.rtf` : (sourceName || "Pseudocode.txt");
+const copyFormat = get("copy-format");
+const exportFormat = get("export-format");
+
+// browsers generally accept formatted html but don't expose the system rtf type
+if (!invoke) {
+  copyFormat.querySelector('[value="rtf"]').remove();
+}
+const copyLabels = {
+  html: "Formatted",
+  png: "Image",
+  txt: "Text",
+  rtf: "RTF",
+  markup: "HTML",
+  rtfcode: "RTF Code",
+};
+const exportTypes = {
+  html: "text/html",
+  rtf: "application/rtf",
+  png: "image/png",
+  txt: "text/plain",
+};
+
+function setOutputLabels() {
+  const copyLabel = "Copy " + copyLabels[copyFormat.value];
+  const exportLabel = "Export " + exportFormat.value.toUpperCase();
+  get("copy").querySelector("span").textContent = copyLabel;
+  get("copy").setAttribute("aria-label", copyLabel);
+  get("copy-selection").title = copyLabel + " • Selection";
+  get("export").querySelector("span").textContent = exportLabel;
+  get("export").setAttribute("aria-label", exportLabel + "…");
+  get("export").title = exportLabel + "…";
+}
+
+for (const select of [copyFormat, exportFormat]) {
+  const key = "prettyprint." + select.id;
+  const previous = readLocal(key);
+  if ([...select.options].some((option) => option.value === previous)) {
+    select.value = previous;
+  }
+  select.addEventListener("change", () => {
+    writeLocal(key, select.value);
+    setOutputLabels();
+  });
+}
+setOutputLabels();
+
+// pass just the base64 payload over the native bridge
+function encodePng(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result.split(",")[1]);
+    reader.onerror = () => reject(new Error("Could not read the image."));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function exportContent(kind) {
+  if (kind === "txt") {
+    return source.value;
+  }
+  const runs = outputRuns();
+  const theme = currentTheme();
+  if (kind === "png") {
+    return renderPng(runs, theme);
+  }
+  if (kind === "rtf") {
+    return toRtf(runs, theme);
+  }
+  const header =
+    '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Pseudocode</title>';
+  return header + toHtml(runs, theme);
+}
+
+async function save(isExport) {
+  if (isExport && source.value !== renderedSource) refresh();
+  if (isExport && !rendered) {
+    return;
+  }
+  const kind = isExport ? exportFormat.value : "txt";
+  const base = sourceName.replace(/\.[^.]+$/, "") || "Pseudocode";
+  // never suggest an executable or web extension for plain source
+  const sourceFile = /\.(txt|pseudo|pseudocode|psc)$/i.test(sourceName)
+    ? sourceName
+    : base + ".txt";
+  let name = isExport ? base + "." + kind : sourceFile;
   try {
-    let name = suggested;
+    const content = await exportContent(kind);
     if (invoke) {
-      name = await invoke("save_file", { name, text, rich });
-      if (!name) return;
+      const text = kind === "png" ? await encodePng(content) : content;
+      name = await invoke("save_file", { name, text, rich: kind === "rtf", format: kind });
+      if (!name) {
+        return;
+      }
     } else {
-      download(text, name, rich ? "application/rtf" : "text/plain");
+      download(content, name, exportTypes[kind]);
     }
-    if (!rich) {
-      saved = text;
+
+    // exporting a copy doesn't mark the original as saved
+    if (!isExport) {
+      saved = content;
       clearTimeout(draftTimer);
       initialExample = false;
       sourceName = name;
       persistDraft();
       get("file-name").textContent = name;
+      get("file-name").title = name;
       get("document-state").textContent = source.value === saved ? "" : "Edited";
     }
-    status(`${rich ? "Exported" : "Saved"} ${name}`);
+    status((isExport ? "Exported " : "Saved ") + name);
   } catch (error) {
-    status(String(error), true);
+    status(error.message ?? String(error), true);
   }
 }
 
 function copyInBrowser(text, html) {
-  // Local HTML files can lack the asynchronous Clipboard API in Safari.
+  // offline safari may only expose the copy event
   let copied = false;
   function writeClipboard(event) {
-    if (!event.clipboardData) return;
+    if (!event.clipboardData) {
+      return;
+    }
     event.clipboardData.setData("text/plain", text);
-    event.clipboardData.setData("text/html", html);
+    if (html) event.clipboardData.setData("text/html", html);
     event.preventDefault();
     copied = true;
   }
@@ -429,43 +565,89 @@ source.addEventListener("select", updateSelectionCopy);
 get("copy").addEventListener("click", () => copyFormatted(false));
 get("copy-selection").addEventListener("click", () => copyFormatted(true));
 
+async function copyOutput(kind, text, runs) {
+  const theme = currentTheme();
+  if (kind === "png") {
+    if (invoke) {
+      const png = await encodePng(await renderPng(runs, theme));
+      return invoke("copy_image", { png });
+    }
+    if (!navigator.clipboard?.write || !globalThis.ClipboardItem) {
+      throw new Error("Image copy is unavailable. Use Export PNG.");
+    }
+    // safari needs the write call while the click is still active
+    const item = new ClipboardItem({ "image/png": renderPng(runs, theme) });
+    return navigator.clipboard.write([item]);
+  }
+  if (kind === "rtf") {
+    return invoke("copy_rtf", { rtf: toRtf(runs, theme), text });
+  }
+  if (kind === "markup") text = toHtml(runs, theme);
+  if (kind === "rtfcode") text = toRtf(runs, theme);
+  const html = kind === "html" ? toHtml(runs, theme) : null;
+  if (invoke) {
+    if (html) {
+      return invoke("copy_formatted", { text, html });
+    }
+    return invoke("copy_text", { text });
+  }
+  if (copyInBrowser(text, html)) {
+    return;
+  }
+  if (!navigator.clipboard?.write || !globalThis.ClipboardItem) {
+    throw new Error("Clipboard unavailable. Use Export to save a file.");
+  }
+  const items = { "text/plain": new Blob([text], { type: "text/plain" }) };
+  if (html) items["text/html"] = new Blob([html], { type: "text/html" });
+  return navigator.clipboard.write([new ClipboardItem(items)]);
+}
+
 async function copyFormatted(selectionOnly) {
   if (source.value !== renderedSource) refresh();
-  if (!rendered) return;
+  if (!rendered) {
+    return;
+  }
   const start = source.selectionStart;
   const end = source.selectionEnd;
-  if (selectionOnly && start === end) return;
+  if (selectionOnly && start === end) {
+    return;
+  }
+  const kind = copyFormat.value;
   const text = selectionOnly ? source.value.slice(start, end) : source.value;
-  const allRuns = outputRuns();
-  const runs = selectionOnly ? sliceRuns(allRuns, start, end) : allRuns;
-  const html = toHtml(runs, get("output-palette").value);
   try {
-    if (invoke) await invoke("copy_formatted", { text, html });
-    else if (!copyInBrowser(text, html)) {
-      if (!navigator.clipboard?.write || !globalThis.ClipboardItem) {
-        throw new Error("Use Export RTF to save the formatted text.");
-      }
-      await navigator.clipboard.write([new ClipboardItem({
-        "text/plain": new Blob([text], { type: "text/plain" }),
-        "text/html": new Blob([html], { type: "text/html" }),
-      })]);
+    // plain text can skip the full highlighting pass on long documents
+    let runs = [];
+    if (kind !== "txt") {
+      runs = outputRuns();
+      if (selectionOnly) runs = sliceRuns(runs, start, end);
     }
-    status("Copied formatted text");
+    await copyOutput(kind, text, runs);
+    const messages = {
+      html: "formatted text",
+      png: "image",
+      txt: "plain text",
+      rtf: "rich text",
+      markup: "HTML code",
+      rtfcode: "RTF code",
+    };
+    status("Copied " + messages[kind]);
     statusTimer = setTimeout(() => {
-      if (source.value !== renderedSource) return;
-      const lines = lineStarts.length;
-      status(`${lines} ${lines === 1 ? "line" : "lines"}`);
+      if (source.value === renderedSource) showDocumentStatus();
     }, 2200);
   } catch (error) {
-    status(`Couldn’t copy formatted text. ${error.message ?? error}`, true);
+    status("Couldn’t copy. " + (error.message ?? error), true);
   }
 }
 
-document.addEventListener("keydown", event => {
-  if (document.querySelector("dialog[open]") || event.altKey || !(event.metaKey || event.ctrlKey)) return;
-  const buttonId = ({
-    o: "open", e: "export", c: event.shiftKey ? "copy" : undefined,
-  })[event.key.toLowerCase()];
+document.addEventListener("keydown", (event) => {
+  if (document.querySelector("dialog[open]") || event.altKey || !(event.metaKey || event.ctrlKey)) {
+    return;
+  }
+  const buttonId = {
+    o: "open",
+    e: "export",
+    c: event.shiftKey ? "copy" : undefined,
+  }[event.key.toLowerCase()];
   if (buttonId) {
     event.preventDefault();
     get(buttonId).click();
@@ -479,7 +661,7 @@ globalThis.addEventListener("pagehide", persistDraft);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") persistDraft();
 });
-globalThis.addEventListener("beforeunload", event => {
+globalThis.addEventListener("beforeunload", (event) => {
   if (!persistDraft() && source.value !== saved) {
     event.preventDefault();
     event.returnValue = "";
@@ -506,9 +688,9 @@ dialectSelect.addEventListener("change", () => {
 
 const rulesDialog = get("rules-dialog");
 const rulesBase = get("rules-base");
-rulesBase.replaceChildren(...Object.entries(dialects).map(
-  ([id, dialect]) => new Option(dialect.name, id),
-));
+rulesBase.replaceChildren(
+  ...Object.entries(dialects).map(([id, dialect]) => new Option(dialect.name, id)),
+);
 
 function openRules() {
   editingProfile = selectedProfile() ?? null;
@@ -531,12 +713,18 @@ get("import-rules").addEventListener("click", () => rulePicker.click());
 rulePicker.addEventListener("change", async () => {
   const file = rulePicker.files[0];
   rulePicker.value = "";
-  if (!file) return;
+  if (!file) {
+    return;
+  }
   const errorLabel = get("rules-error");
   try {
-    if (file.size > 300_000) throw new Error("This rule file is too large.");
+    if (file.size > 300_000) {
+      throw new Error("This rule file is too large.");
+    }
     const profile = decodeRuleFile(await file.text());
-    if (!rulesDialog.open) return;
+    if (!rulesDialog.open) {
+      return;
+    }
     editingProfile = null;
     get("rules-title").textContent = "Review imported rules";
     get("rules-name").value = profile.name;
@@ -554,7 +742,9 @@ get("export-rules").addEventListener("click", async () => {
   const errorLabel = get("rules-error");
   try {
     const name = get("rules-name").value.trim();
-    if (!name) throw new Error("Enter a name for these rules.");
+    if (!name) {
+      throw new Error("Enter a name for these rules.");
+    }
     const profile = {
       version: 1,
       name,
@@ -575,15 +765,21 @@ get("export-rules").addEventListener("click", async () => {
   }
 });
 
-get("rules-form").addEventListener("submit", event => {
+get("rules-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const name = get("rules-name").value.trim();
   const errorLabel = get("rules-error");
   try {
-    if (!name) throw new Error("Enter a name for these rules.");
-    if (settings.profiles.some(profile =>
-      profile.id !== editingProfile?.id && profile.name.toLowerCase() === name.toLowerCase(),
-    )) throw new Error("A saved rule set already has that name.");
+    if (!name) {
+      throw new Error("Enter a name for these rules.");
+    }
+    if (
+      settings.profiles.some(
+        (profile) =>
+          profile.id !== editingProfile?.id && profile.name.toLowerCase() === name.toLowerCase(),
+      )
+    )
+      throw new Error("A saved rule set already has that name.");
     if (!editingProfile && settings.profiles.length >= 24) {
       throw new Error("Delete a rule set before adding another.");
     }
@@ -594,7 +790,7 @@ get("rules-form").addEventListener("submit", event => {
       base: rulesBase.value,
       rules: parseRules(get("rules-text").value),
     };
-    const index = settings.profiles.findIndex(item => item.id === profile.id);
+    const index = settings.profiles.findIndex((item) => item.id === profile.id);
     if (index === -1) {
       settings.profiles.push(profile);
     } else {
@@ -610,20 +806,25 @@ get("rules-form").addEventListener("submit", event => {
 });
 
 get("delete-rules").addEventListener("click", () => {
-  if (!editingProfile || !window.confirm(`Delete the “${editingProfile.name}” rules?`)) return;
-  settings.profiles = settings.profiles.filter(profile => profile.id !== editingProfile.id);
+  if (!editingProfile || !window.confirm(`Delete the “${editingProfile.name}” rules?`)) {
+    return;
+  }
+  settings.profiles = settings.profiles.filter((profile) => profile.id !== editingProfile.id);
   rulesDialog.close();
   applyDialect(editingProfile.base);
 });
 
 const draftDialog = get("draft-dialog");
-draftDialog.addEventListener("cancel", event => event.preventDefault());
+draftDialog.addEventListener("cancel", (event) => event.preventDefault());
 get("restore-draft").addEventListener("click", () => {
   const draft = pendingDraft;
   pendingDraft = null;
   draftDialog.close();
 
-  if (isDialect(draft.dialect) || settings.profiles.some(profile => profile.id === draft.dialect)) {
+  if (
+    isDialect(draft.dialect) ||
+    settings.profiles.some((profile) => profile.id === draft.dialect)
+  ) {
     settings.dialect = draft.dialect;
     updateDialectOptions();
   }

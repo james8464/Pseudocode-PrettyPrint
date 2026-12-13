@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod output;
+
 use std::io::{Read, Write};
 
 use rfd::AsyncFileDialog;
@@ -54,28 +56,24 @@ async fn save_file(
     text: String,
     rich: bool,
     rule_file: Option<bool>,
+    format: Option<String>,
 ) -> Result<Option<String>, String> {
-    let (title, filter, extension) = if rule_file == Some(true) {
-        ("Export Highlighting Rules", "PrettyPrint rules", "json")
-    } else if rich {
-        ("Export RTF", "Rich Text Format", "rtf")
-    } else {
-        ("Save Pseudocode", "Text", "txt")
-    };
+    let export =
+        output::Export::prepare(text, format.as_deref(), rich, rule_file.unwrap_or(false))?;
     let Some(file) = AsyncFileDialog::new()
-        .set_title(title)
-        .set_file_name(&name)
-        .add_filter(filter, &[extension])
+        .set_title(export.title)
+        .set_file_name(export.suggested_name(name))
+        .add_filter(export.filter, &[export.extension])
         .save_file()
         .await
     else {
         return Ok(None);
     };
-    save_text(file.path(), &text)?;
+    save_bytes(file.path(), &export.bytes)?;
     Ok(Some(file.file_name()))
 }
 
-fn save_text(path: &std::path::Path, text: &str) -> Result<(), String> {
+fn save_bytes(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
     let directory = path
         .parent()
         .ok_or("Could not access the selected folder.")?;
@@ -83,21 +81,13 @@ fn save_text(path: &std::path::Path, text: &str) -> Result<(), String> {
     // stage beside the destination so publishing stays on the same filesystem
     let mut temp = tempfile::NamedTempFile::new_in(directory)
         .map_err(|_| "Could not write to the selected folder.")?;
-    temp.write_all(text.as_bytes())
+    temp.write_all(bytes)
         .map_err(|_| "Could not write the file.")?;
     temp.as_file()
         .sync_all()
         .map_err(|_| "Could not save the file.")?;
     temp.persist(path).map_err(|_| "Could not save the file.")?;
     Ok(())
-}
-
-#[tauri::command]
-fn copy_formatted(text: String, html: String) -> Result<(), String> {
-    arboard::Clipboard::new()
-        .and_then(|mut clipboard| clipboard.set_html(html, Some(text)))
-        .map_err(|_| "The system clipboard is unavailable.")
-        .map_err(str::to_owned)
 }
 
 #[cfg(target_os = "macos")]
@@ -153,7 +143,10 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             open_source,
             save_file,
-            copy_formatted,
+            output::copy_formatted,
+            output::copy_text,
+            output::copy_image,
+            output::copy_rtf,
             finish_startup_check
         ])
         .run(tauri::generate_context!())
@@ -162,7 +155,7 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{read_source, save_text, MAX_SOURCE_BYTES};
+    use super::{read_source, save_bytes, MAX_SOURCE_BYTES};
 
     #[test]
     fn accepts_utf8_with_a_bom_and_rejects_malformed_input() {
@@ -182,13 +175,13 @@ mod tests {
     fn replaces_content_and_cleans_up_failed_saves() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("sample.pseudo");
-        save_text(&path, "Longer initial content").unwrap();
-        save_text(&path, "OUTPUT α").unwrap();
+        save_bytes(&path, b"Longer initial content").unwrap();
+        save_bytes(&path, "OUTPUT α".as_bytes()).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "OUTPUT α");
 
         let folder = directory.path().join("folder");
         std::fs::create_dir(&folder).unwrap();
-        assert!(save_text(&folder, "new content").is_err());
+        assert!(save_bytes(&folder, b"new content").is_err());
         assert!(folder.is_dir());
         assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 2);
     }

@@ -127,23 +127,27 @@ export function cleanRules(value) {
     return {};
   }
 
-  const entries = Object.entries(value).filter(([word, role]) =>
-    word.length <= 128 && identifier.test(word) && roles.includes(role),
+  const entries = Object.entries(value).filter(
+    ([word, role]) => word.length <= 128 && identifier.test(word) && roles.includes(role),
   );
   return Object.fromEntries(entries.slice(0, ruleLimit));
 }
 
 export function readableRules(rules) {
-  return roles.map(role => {
-    const words = Object.keys(rules).filter(word => rules[word] === role);
-    return `${role}: ${words.sort().join(", ")}`;
-  }).join("\n");
+  return roles
+    .map((role) => {
+      const words = Object.keys(rules).filter((word) => rules[word] === role);
+      return `${role}: ${words.sort().join(", ")}`;
+    })
+    .join("\n");
 }
 
 export function parseRules(text) {
   const entries = new Map();
   for (const [index, rawLine] of text.split(/\r?\n/).entries()) {
-    if (!rawLine.trim()) continue;
+    if (!rawLine.trim()) {
+      continue;
+    }
 
     const match = /^\s*(keyword|callable|member|plain):\s*(.*)$/.exec(rawLine);
     if (!match) {
@@ -172,9 +176,16 @@ export function parseRules(text) {
 
 export function decodeRuleFile(text) {
   const profile = JSON.parse(text);
-  if (profile?.version !== 1 || typeof profile.name !== "string" ||
-      !profile.name.trim() || profile.name.trim().length > 60 || !isDialect(profile.base) ||
-      !profile.rules || typeof profile.rules !== "object" || Array.isArray(profile.rules)) {
+  if (
+    profile?.version !== 1 ||
+    typeof profile.name !== "string" ||
+    !profile.name.trim() ||
+    profile.name.trim().length > 60 ||
+    !isDialect(profile.base) ||
+    !profile.rules ||
+    typeof profile.rules !== "object" ||
+    Array.isArray(profile.rules)
+  ) {
     throw new Error("Choose a valid PrettyPrint rule file.");
   }
   const rules = cleanRules(profile.rules);

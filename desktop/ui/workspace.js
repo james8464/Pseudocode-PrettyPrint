@@ -4,7 +4,7 @@ export const sourceLimit = 2_000_000;
 const settingsKey = "prettyprint.settings.v1";
 const draftKey = "prettyprint.draft.v1";
 
-function readLocal(key) {
+export function readLocal(key) {
   try {
     return JSON.parse(globalThis.localStorage.getItem(key));
   } catch {
@@ -12,7 +12,7 @@ function readLocal(key) {
   }
 }
 
-function writeLocal(key, value) {
+export function writeLocal(key, value) {
   try {
     if (value === null) {
       globalThis.localStorage.removeItem(key);
@@ -30,10 +30,18 @@ export function loadSettings() {
   const profiles = [];
   const ids = new Set();
   for (const item of Array.isArray(saved.profiles) ? saved.profiles : []) {
-    if (profiles.length >= 24) continue;
-    if (typeof item?.id !== "string" || !/^saved:[a-z0-9-]+$/.test(item.id)) continue;
-    if (ids.has(item.id) || typeof item.name !== "string" || !item.name.trim()) continue;
-    if (!isDialect(item.base)) continue;
+    if (profiles.length >= 24) {
+      continue;
+    }
+    if (typeof item?.id !== "string" || !/^saved:[a-z0-9-]+$/.test(item.id)) {
+      continue;
+    }
+    if (ids.has(item.id) || typeof item.name !== "string" || !item.name.trim()) {
+      continue;
+    }
+    if (!isDialect(item.base)) {
+      continue;
+    }
     ids.add(item.id);
     profiles.push({
       id: item.id,
@@ -43,9 +51,7 @@ export function loadSettings() {
     });
   }
 
-  const dialect = isDialect(saved.dialect) || ids.has(saved.dialect)
-    ? saved.dialect
-    : "cambridge";
+  const dialect = isDialect(saved.dialect) || ids.has(saved.dialect) ? saved.dialect : "cambridge";
   return { dialect, profiles };
 }
 
@@ -55,25 +61,41 @@ export function saveSettings(settings) {
 
 export function loadDraft() {
   const draft = readLocal(draftKey);
-  if (typeof draft?.text !== "string" || draft.text.length > sourceLimit) return null;
-  if (typeof draft.name !== "string" || typeof draft.dialect !== "string") return null;
+  if (typeof draft?.text !== "string" || draft.text.length > sourceLimit) {
+    return null;
+  }
+  if (typeof draft.name !== "string" || typeof draft.dialect !== "string") {
+    return null;
+  }
+  if (draft.name.length > 255 || /[\\/\x00-\x1f]/u.test(draft.name)) {
+    return null;
+  }
   return draft;
 }
 
 export function saveDraft(draft) {
-  if (draft && draft.text.length > sourceLimit) return false;
+  if (draft && draft.text.length > sourceLimit) {
+    return false;
+  }
   return writeLocal(draftKey, draft);
 }
 
 export function isCurrentDraft(snapshot) {
   const current = loadDraft();
-  return current !== null && current.owner === snapshot.owner && current.text === snapshot.text &&
-    current.name === snapshot.name && current.dialect === snapshot.dialect;
+  return (
+    current !== null &&
+    current.owner === snapshot.owner &&
+    current.text === snapshot.text &&
+    current.name === snapshot.name &&
+    current.dialect === snapshot.dialect
+  );
 }
 
 export function newLocalId() {
-  return globalThis.crypto?.randomUUID?.() ??
-    `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  return (
+    globalThis.crypto?.randomUUID?.() ??
+    `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+  );
 }
 
 export function discardDraft(owner) {
