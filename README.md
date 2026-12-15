@@ -1,61 +1,68 @@
 # Pseudocode PrettyPrint
 
-## Install
+## Install or open
 
-- **Use it in your browser.** [Open Pseudocode PrettyPrint](https://pseudocode-prettyprint.onrender.com/).
-- **Use it offline on Mac or Windows.** [Download PrettyPrint.html](https://github.com/james8464/Pseudocode-PrettyPrint/releases/latest/download/PrettyPrint.html) and open it in your browser. You can also select **Download offline** in the online editor.
-- **Install on Windows 10 or 11 (64-bit).** [Download the Windows installer](https://github.com/james8464/Pseudocode-PrettyPrint/releases/latest/download/PseudocodePrettyPrint-Windows-x64.exe), run it, then open **Pseudocode PrettyPrint** from the Start menu. The installer is unsigned.
+- **Browser** — [Open PrettyPrint](https://pseudocode-prettyprint.onrender.com/). To install it, use **File → Add to Dock** in Safari on Mac, or the install option in Chrome or Edge. Open it online once before working offline.
+- **Offline file** — [Download PrettyPrint.html](https://github.com/james8464/Pseudocode-PrettyPrint/releases/latest/download/PrettyPrint.html) and open it in your browser on Mac or Windows.
+- **Windows desktop** — [Download the installer](https://github.com/james8464/Pseudocode-PrettyPrint/releases/latest/download/PseudocodePrettyPrint-Windows-x64.exe) for 64-bit Windows 10 or 11. The installer is unsigned.
 
-## Format and copy pseudocode
+## Format and copy
 
-Paste or type in the **Pseudocode** pane, or select the **Open** folder icon to load a file. Use the menu in **Preview** to choose **Cambridge**, **OCR**, **AQA**, **AP CSP**, **IB**, or **Structured English**. Select **Example** to try the chosen dialect with sample code.
+Paste pseudocode on the left, drag in a UTF-8 text file or click the folder icon to open one. Choose a convention in **Preview** and select **Copy Formatted**. Paste into your document to keep the highlighting.
 
-![Editor showing pseudocode on the left, its highlighted preview on the right, and Copy Formatted in the toolbar](docs/screenshots/editor.png)
+![Source and highlighted preview with the convention menu and Copy Formatted button](docs/screenshots/editor.png)
 
-Choose the convention used by your course. For example, AP CSP highlights `FOR EACH` and `DISPLAY`, IB recognises `loop … end loop`, and Structured English recognises `SET … TO`. Switching conventions keeps your own text intact. All highlighting runs locally.
+Choose **Source**, **Split** or **Preview** to change the layout. Drag the divider to resize. Double-click to reset, or focus it with Tab and use the arrow keys and Enter. Turn on **Wrap lines** for long lines.
 
-Choose **Source**, **Split** or **Preview** in the toolbar. In Split view, drag the divider to give either pane more space. Double-click it to restore equal widths. You can also focus the divider with Tab, resize with the arrow keys and reset with Enter.
+Select part of the source and use **Copy Selection** for an excerpt. To save the original source, press **⌘S** on Mac or **Ctrl+S** on Windows.
 
-Turn on **Wrap lines** to fit long lines to the pane. Turn it off to see line numbers again.
+## Edit and check code
 
-## Choose a theme
+Click **•••** beside Save or press **⌘K** on Mac or **Ctrl+K** on Windows. Search for a command, then press Enter. Choose **Editing tools and templates** for indentation, block completion, keyword capitalisation, examples and checks. Use **⌘F** or **Ctrl+F** to find and replace.
 
-Use the palette menu next to **Customise…** to switch between PrettyPrint, Codex, Cursor, GitHub Light or Dark, Vercel, Xcode Light or Dark, Nord, Solar Light and High-contrast print. These are locally defined styles inspired by the named editors.
+![Editing tools with optional typing assistance, dialect detection and checks](docs/screenshots/tools.png)
 
-Choose **Customise…**, give your theme a name and click a colour swatch to change it. Adjust the font, size, spacing and tab width. Fonts use the ones installed on your device. Check **Export background** to keep the preview background, or clear it for a transparent PNG.
+Choose Cambridge, OCR, AQA, AP CSP, IB or Structured English manually, or turn on automatic detection. Detection runs locally. Selecting a convention yourself turns detection off.
 
-![Customising colours and typography with a live sample](docs/screenshots/themes.png)
+Conversion only changes supported assignments and output statements. Review the rest before submitting your work. Variable hints assume one scope. Missing declaration hints apply to Cambridge.
 
-Select **Save theme** to keep your theme in this browser or app. Open a saved theme with **Customise…** to update it, duplicate it or delete it.
+For custom keywords, select a base convention, open **Rules…**, name the set and enter identifiers next to each role. Match spelling and capitalisation exactly. Select **Save rules**. Use **Import…** and **Export…** to share rule files.
 
-## Copy or export
+![Custom highlighting rules for a class](docs/screenshots/rules.png)
 
-Use the arrow beside **Copy** or **Export** to choose a format. Then click the main part of the button. The editor remembers both choices independently.
+## Choose colours and fonts
 
-| To use your code in… | Choose |
+Open **Customise… → Gallery** to try a preset or choose separate light and dark themes with **Follow system appearance**.
+
+![Theme gallery with light and dark presets](docs/screenshots/gallery.png)
+
+Choose **Back** to edit the colours, font, spacing, tab width and emphasis for each role. Fonts depend on what’s installed on your device. Give the theme a name and choose **Save theme**. Use **Export…** and **Import…** to move a theme between devices.
+
+## Share your work
+
+Use the arrows beside **Copy** and **Export** to choose formats independently. Click the main button to use your selection.
+
+| For | Choose |
 | --- | --- |
-| A document or email | Copy Formatted for styled HTML, or Copy RTF in the desktop app |
-| A slide or chat | Copy Image or Export PNG |
-| A website | Copy HTML code for the markup, or Export HTML for a web page |
-| A text editor | Copy Text or Export TXT |
-| A word processor | Export RTF in any edition |
+| Documents and email | Copy Formatted, or Copy RTF in the desktop app |
+| Word processors | Export DOCX or RTF |
+| Slides and images | Copy Image or export PNG or SVG |
+| Printing or PDF | Print / Save PDF, then select your printer or PDF destination |
+| Web pages | Export HTML or copy HTML code |
+| Notes and typesetting | Export Markdown, plain text or LaTeX for XeLaTeX or LuaLaTeX |
 
-**RTF code** copies the raw file contents as text. For formatted pasting in a browser, use **Copy Formatted**. If your browser blocks clipboard access, export a file instead.
+**RTF code** copies raw markup. Use **Copy Formatted** for styled pasting in a browser. If your browser blocks clipboard access, export a file instead.
 
-Select text in the source pane and choose **Copy Selection** to copy just that excerpt in the chosen format. For a large image, copy smaller sections. Text exports include the complete document even when the preview stops at 120,000 characters.
+Open **••• → Image settings and preview** to choose a background, frame, title, padding, corner radius, scale and line numbers. Select **Apply**, then export. Long PNG exports split into a ZIP of numbered pages. For very long files, use smaller selections or a document format.
 
-To save the original source, select the down arrow beside **Open**, or press **⌘S** on Mac or **Ctrl+S** on Windows.
+![Image preview with a gradient, title, window frame and numbered lines](docs/screenshots/images.png)
 
-## Create your own highlighting rules
+## Manage documents and settings
 
-Pick a base dialect, select **Rules…**, and give the rule set a name. Add identifiers beside their roles. Use the same spelling and capitalisation as your pseudocode. Select **Save rules** to apply the rule set and add it to the dialect menu.
+Open **••• → New tab** or drop multiple files into the editor. Open files up to 2 MB. If you see a recovery prompt, choose **Restore** to reopen unsaved tabs or **Discard draft** to start fresh. Save important work to a file before closing.
 
-![Highlighting rules dialog showing a rule set named Class rules, based on AQA](docs/screenshots/rules.png)
+![Restore unsaved work prompt](docs/screenshots/restore.png)
 
-Use **Export…** in the rules dialog to save a rule file. On another device, open **Rules…**, select **Import…**, and review the rules before saving.
+Search **•••** for **Recent** to reopen local snapshots or clear them. These copies do not track later changes on disk. **Settings** lets you disable recent file storage, adjust print margins and zoom, toggle synchronised scrolling and line numbers, increase contrast or reduce motion. On desktop you can opt into daily GitHub update checks.
 
-## Resume an unsaved draft
-
-When you reopen the editor, select **Restore** to continue a saved draft or **Discard draft** to start fresh. Drafts are stored locally in the app or browser where you edit.
-
-![Draft recovery dialog with Restore and Discard draft buttons](docs/screenshots/restore.png)
+Use **••• → Toggle focus mode** to hide controls. Press Escape to return.

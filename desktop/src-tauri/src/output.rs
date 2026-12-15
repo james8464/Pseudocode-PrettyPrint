@@ -57,6 +57,21 @@ fn decode_png(encoded: String) -> Result<(Vec<u8>, DynamicImage), String> {
     Ok((bytes, image))
 }
 
+fn decode_archive(encoded: String) -> Result<Vec<u8>, String> {
+    // word documents and image collections use the same zip container
+    // save the bytes as supplied without extracting files on the user's machine
+    if encoded.len() > MAX_DOCUMENT_BYTES.div_ceil(3) * 4 {
+        return Err("The archive is too large. Try a smaller document.".into());
+    }
+    let bytes = STANDARD
+        .decode(encoded)
+        .map_err(|_| "Could not read the archive.")?;
+    if bytes.len() > MAX_DOCUMENT_BYTES || !bytes.starts_with(b"PK\x03\x04") {
+        return Err("Could not read the archive.".into());
+    }
+    Ok(bytes)
+}
+
 impl Export {
     pub fn prepare(
         text: String,
@@ -75,16 +90,23 @@ impl Export {
         let extension = format.unwrap_or(fallback);
         let (title, filter, extension) = match extension {
             "txt" => ("Save Pseudocode", "Text", "txt"),
-            "json" => ("Export Highlighting Rules", "PrettyPrint rules", "json"),
+            "json" => ("Export Settings", "PrettyPrint settings", "json"),
             "rtf" => ("Export RTF", "Rich Text Format", "rtf"),
             "html" => ("Export HTML", "HTML document", "html"),
             "png" => ("Export PNG", "PNG image", "png"),
+            "svg" => ("Export SVG", "Scalable vector image", "svg"),
+            "zip" => ("Export Images", "ZIP archive", "zip"),
+            "docx" => ("Export Word Document", "Word document", "docx"),
+            "md" => ("Export Markdown", "Markdown document", "md"),
+            "tex" => ("Export LaTeX", "LaTeX source", "tex"),
             _ => return Err("Choose a supported export format.".into()),
         };
 
         let bytes = if extension == "png" {
             // preserve the original PNG including transparency and colour profile
             decode_png(text)?.0
+        } else if matches!(extension, "docx" | "zip") {
+            decode_archive(text)?
         } else {
             if extension == "rtf" {
                 check_rtf(&text)?;
@@ -240,6 +262,23 @@ mod tests {
             assert_eq!(export.suggested_name(name.into()), "Pseudocode.html");
         }
         assert_eq!(export.suggested_name("α.html".into()), "α.html");
+    }
+
+    #[test]
+    fn text_and_archive_formats_preserve_the_supplied_bytes() {
+        for kind in ["md", "tex", "svg"] {
+            let text = "π ← 3";
+            let export = Export::prepare(text.to_string(), Some(kind), false, false).unwrap();
+            assert_eq!(export.extension, kind);
+            assert_eq!(export.bytes, text.as_bytes());
+        }
+        for kind in ["docx", "zip"] {
+            let data = b"PK\x03\x04\0\xff";
+            let export = Export::prepare(STANDARD.encode(data), Some(kind), false, false).unwrap();
+            assert_eq!(export.extension, kind);
+            assert_eq!(export.bytes, data);
+            assert!(Export::prepare(STANDARD.encode("text"), Some(kind), false, false).is_err());
+        }
     }
 
     #[test]

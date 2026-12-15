@@ -1,6 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod desktop;
 mod output;
+mod updates;
+
+use tauri::Manager;
 
 use std::io::{Read, Write};
 
@@ -112,6 +116,11 @@ fn checking_startup() -> bool {
 }
 
 #[tauri::command]
+fn installed_version() -> &'static str {
+    env!("CARGO_PKG_VERSION")
+}
+
+#[tauri::command]
 fn finish_startup_check(app: tauri::AppHandle) {
     if checking_startup() {
         app.exit(0);
@@ -122,6 +131,15 @@ fn finish_startup_check(app: tauri::AppHandle) {
 fn main() {
     let verifyStartup = checking_startup();
     tauri::Builder::default()
+        .menu(desktop::menu)
+        .on_menu_event(desktop::menu_event)
+        .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                if let Some(settings) = window.get_webview_window("preferences") {
+                    let _ = settings.close();
+                }
+            }
+        })
         .setup(|_| {
             #[cfg(target_os = "macos")]
             set_application_icon();
@@ -130,17 +148,28 @@ fn main() {
         .on_page_load(move |webview, payload| {
             // wait for formatted output before reporting a successful smoke test
             if verifyStartup && payload.event() == tauri::webview::PageLoadEvent::Finished {
-                let _ = webview.eval(
-                    "const smokeTimer = setInterval(() => {
-                        const preview = document.querySelector('#preview .code-keyword');
-                        if (!preview || document.getElementById('copy').disabled) return;
+                let (selector, command) = if webview.label() == "preferences" {
+                    ("#preferences #done", "finish_startup_check")
+                } else {
+                    ("#preview .code-keyword", "open_preferences")
+                };
+                // wait for both module scripts to initialise on slower machines
+                let _ = webview.eval(format!(
+                    "const smokeTimer = setInterval(() => {{
+                        if (!document.querySelector('{selector}')) return;
+                        if (document.getElementById('copy')?.disabled) return;
                         clearInterval(smokeTimer);
-                        window.__TAURI__.core.invoke('finish_startup_check');
-                    }, 50);",
-                );
+                        window.__TAURI__.core.invoke('{command}');
+                    }}, 50);"
+                ));
             }
         })
         .invoke_handler(tauri::generate_handler![
+            desktop::open_preferences,
+            desktop::close_preferences,
+            desktop::toggle_fullscreen,
+            updates::check_updates,
+            installed_version,
             open_source,
             save_file,
             output::copy_formatted,

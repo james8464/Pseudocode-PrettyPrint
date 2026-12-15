@@ -1,3 +1,11 @@
+import { setupImages } from "./image-options.js";
+import { documentOutput, printDocument } from "./documents.js";
+import { setupShell } from "./shell.js";
+import { setupTabs, rememberFile } from "./tabs.js";
+import { setupSmart } from "./smart.js";
+import { readPreferences } from "./preferences.js";
+import { appendRuns, largePreview, linkScrolling, syncEnabled, syncPosition } from "./large.js";
+import { decodeRoles } from "./format.js";
 import { setupAppearance } from "./appearance.js";
 import { renderPng } from "./image.js";
 import { readLocal, writeLocal } from "./workspace.js";
@@ -18,7 +26,11 @@ const get = (id) => document.getElementById(id);
 const invoke = globalThis.__TAURI__?.core?.invoke;
 const source = get("source");
 const preview = get("preview");
-const maxPreview = 120_000;
+const virtualThreshold = 24_000;
+const virtualPreview = largePreview(preview);
+window.addEventListener("pagehide", (event) => {
+  if (!event.persisted) virtualPreview.close();
+});
 let sourceName = "";
 let initialExample = true;
 let saved = example;
@@ -214,15 +226,7 @@ function updatePreview(previousRuns, nextRuns) {
     return;
   }
   const fragment = document.createDocumentFragment();
-  for (const { text, role } of nextRuns.slice(start, nextEnd)) {
-    if (role === "plain") fragment.append(document.createTextNode(text));
-    else {
-      const part = document.createElement("span");
-      part.className = `code-${role}`;
-      part.textContent = text;
-      fragment.append(part);
-    }
-  }
+  appendRuns(fragment, nextRuns.slice(start, nextEnd));
   preview.insertBefore(fragment, children[start] ?? null);
 }
 
@@ -231,9 +235,11 @@ function lineNumbers(count) {
 }
 
 function outputRuns() {
-  if (source.value.length <= maxPreview) {
-    return rendered.runs;
-  }
+  if (renderedSource !== source.value) refresh();
+  if (!rendered) return [];
+  if (rendered.runs) return rendered.runs;
+  if (rendered.codes) return decodeRoles(renderedSource, rendered.codes);
+  // the user may copy before the worker has finished the latest edit
   return format(source.value, selectedProfile()?.rules ?? null, baseDialect()).runs;
 }
 
@@ -243,20 +249,31 @@ function refresh() {
   const previousRuns = previewRuns;
   renderedSource = text;
   const empty = !text.trim();
-  const oversized = text.length > maxPreview;
-  const scroll = [preview.scrollLeft, preview.scrollTop];
-  // bound live DOM work while keeping the entire source available for export
-  const previewText = oversized ? text.slice(0, maxPreview) : text;
-  rendered =
-    empty || text.length > sourceLimit
-      ? null
-      : format(previewText, selectedProfile()?.rules ?? null, baseDialect());
-  previewRuns = rendered?.runs ?? [];
-  if (rendered && previewText.endsWith("\n")) {
-    previewRuns = [...previewRuns, { text: "\n", role: "plain" }];
+  const valid = !empty && text.length <= sourceLimit;
+  const rules = selectedProfile()?.rules ?? null;
+  const dialect = baseDialect();
+  if (valid && text.length > virtualThreshold) {
+    previewRuns = [];
+    rendered = {};
+    virtualPreview.show(text, rules, dialect, (result) => {
+      rendered = result;
+      if (syncEnabled() && source.clientHeight) {
+        syncPosition(source, preview);
+      }
+      previewLines.scrollTop = preview.scrollTop;
+      if (result.firstWarning && source.value === text) showDocumentStatus();
+    });
+  } else {
+    virtualPreview.clear();
+    const scroll = [preview.scrollLeft, preview.scrollTop];
+    rendered = valid ? format(text, rules, dialect) : null;
+    previewRuns = rendered?.runs ?? [];
+    if (rendered && text.endsWith("\n")) {
+      previewRuns = [...previewRuns, { text: "\n", role: "plain" }];
+    }
+    updatePreview(previousRuns, previewRuns);
+    [preview.scrollLeft, preview.scrollTop] = scroll;
   }
-  updatePreview(previousRuns, previewRuns);
-  [preview.scrollLeft, preview.scrollTop] = scroll;
   indexLines(text);
   const lineCount = lineStarts.length;
   if (displayedLineCount !== lineCount) {
@@ -265,11 +282,12 @@ function refresh() {
     workspace.style.setProperty("--gutter-width", Math.max(46, 22 + digits * 8) + "px");
     sourceLines.textContent = lineNumbers(lineCount);
   }
-  if (oversized && rendered) {
-    const visibleLines = previewText.split("\n").length;
-    previewLines.textContent = lineNumbers(visibleLines);
-  } else if (previewLines.textContent !== (rendered ? sourceLines.textContent : "")) {
-    previewLines.textContent = rendered ? sourceLines.textContent : "";
+  if (
+    previewLines.childNodes.length === 0 ||
+    previewLines.dataset.count !== String(valid ? lineCount : 0)
+  ) {
+    previewLines.textContent = valid ? sourceLines.textContent : "";
+    previewLines.dataset.count = String(valid ? lineCount : 0);
   }
   sourceLines.scrollTop = source.scrollTop;
   previewLines.scrollTop = preview.scrollTop;
@@ -289,11 +307,8 @@ function showDocumentStatus() {
   const text = source.value;
   const lineCount = lineStarts.length;
   const empty = !rendered;
-  const oversized = text.length > maxPreview;
   if (text.length > sourceLimit)
     status("The document exceeds 2 million characters. Save the source to keep your edits.", true);
-  else if (oversized && rendered)
-    status("Preview shows the first 120,000 characters. Copy and export include all lines.");
   else if (rendered?.firstWarning)
     status(rendered.firstWarning + ` · ${rendered.warnings} warning(s)`, true);
   else status(empty ? "Ready" : `${lineCount} ${lineCount === 1 ? "line" : "lines"}`);
@@ -305,17 +320,22 @@ function persistDraft() {
     return true;
   }
 
-  if (source.value !== saved) {
-    if (source.value === detachedDraftText) {
+  tabs.update();
+  const others = tabs.otherDrafts();
+  if (source.value !== saved || others.length) {
+    if (source.value === detachedDraftText && !others.length) {
       return true;
     }
     detachedDraftText = null;
     const stored = saveDraft({
       owner: draftOwner,
+      others,
+      dirty: source.value !== saved,
       text: source.value,
       name: sourceName,
       dialect: settings.dialect,
     });
+    if (!stored) status("Draft storage is full. Save your changes before closing.", true);
     ownsDraft ||= stored;
     return stored;
   }
@@ -346,6 +366,40 @@ function canReplace() {
   return source.value === saved || window.confirm("Discard the unsaved pseudocode?");
 }
 
+const tabs = setupTabs({
+  bar: get("tabs"),
+  status,
+  persist: persistDraft,
+  snapshot() {
+    return {
+      text: source.value,
+      name: sourceName,
+      saved,
+      dialect: settings.dialect,
+      initialExample,
+      selection: [source.selectionStart, source.selectionEnd],
+      scrollTop: source.scrollTop,
+      detachedDraftText,
+    };
+  },
+  restore(page) {
+    initialExample = Boolean(page.initialExample);
+    saved = page.saved;
+    sourceName = page.name;
+    source.value = page.text;
+    detachedDraftText = page.detachedDraftText ?? null;
+    const valid =
+      isDialect(page.dialect) || settings.profiles.some((profile) => profile.id === page.dialect);
+    settings.dialect = valid ? page.dialect : "cambridge";
+    updateDialectOptions();
+    source.setSelectionRange(...(page.selection ?? [0, 0]));
+    source.scrollTop = page.scrollTop ?? 0;
+    preview.scrollTop = source.scrollTop;
+    refresh();
+    source.focus();
+  },
+});
+
 function changed() {
   initialExample = false;
   clearTimeout(draftTimer);
@@ -358,12 +412,7 @@ function changed() {
 }
 source.addEventListener("input", changed);
 for (const event of ["select", "keyup", "click"]) source.addEventListener(event, updatePosition);
-source.addEventListener("scroll", () => {
-  sourceLines.scrollTop = source.scrollTop;
-});
-preview.addEventListener("scroll", () => {
-  previewLines.scrollTop = preview.scrollTop;
-});
+linkScrolling(source, preview, sourceLines, previewLines);
 get("wrap").addEventListener("input", (event) => {
   document.documentElement.classList.toggle("wrap-lines", event.target.checked);
   try {
@@ -371,33 +420,44 @@ get("wrap").addEventListener("input", (event) => {
   } catch {}
 });
 
-get("open").addEventListener("click", async () => {
-  if (!canReplace()) {
+function openDocument(text, name) {
+  if (initialExample || (!source.value && !sourceName)) {
+    setSource(text, name);
+  } else if (!tabs.create(text, name)) {
     return;
   }
+  smart.detect();
+  rememberFile({ text, name });
+}
+
+async function loadFiles(files) {
+  for (const file of files.slice(0, 24)) {
+    try {
+      if (file.size > sourceLimit) throw new Error("Choose a file smaller than 2 MB.");
+      const utf8 = new TextDecoder("utf-8", { fatal: true });
+      const text = utf8.decode(await file.arrayBuffer());
+      if (text.includes("\0")) throw new Error("Choose a text file.");
+      openDocument(text, file.name);
+    } catch (error) {
+      status(error instanceof TypeError ? "The file is not valid UTF-8." : error.message, true);
+    }
+  }
+}
+
+get("open").addEventListener("click", async () => {
   try {
     if (invoke) {
       const file = await invoke("open_source");
-      if (file) setSource(file.text, file.name);
+      if (file) openDocument(file.text, file.name);
     } else get("file-picker").click();
   } catch (error) {
     status(String(error), true);
   }
 });
 get("file-picker").addEventListener("change", async (event) => {
-  const file = event.target.files[0];
-  if (file) {
-    try {
-      const utf8 = new TextDecoder("utf-8", { fatal: true });
-      if (file.size > sourceLimit) {
-        throw new Error("Choose a file smaller than 2 MB.");
-      }
-      setSource(utf8.decode(await file.arrayBuffer()), file.name);
-    } catch (error) {
-      status(error instanceof TypeError ? "The file is not valid UTF-8." : error.message, true);
-    }
-  }
+  const files = [...event.target.files];
   event.target.value = "";
+  await loadFiles(files);
 });
 get("example").addEventListener("click", () => {
   if (canReplace()) setSource(currentExample(), "", true);
@@ -438,6 +498,11 @@ const exportTypes = {
   rtf: "application/rtf",
   png: "image/png",
   txt: "text/plain",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  zip: "application/zip",
+  svg: "image/svg+xml",
+  tex: "application/x-tex",
+  md: "text/markdown",
 };
 
 function setOutputLabels() {
@@ -465,7 +530,7 @@ for (const select of [copyFormat, exportFormat]) {
 setOutputLabels();
 
 // pass just the base64 payload over the native bridge
-function encodePng(blob) {
+function encodeBinary(blob) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result.split(",")[1]);
@@ -480,8 +545,8 @@ function exportContent(kind) {
   }
   const runs = outputRuns();
   const theme = currentTheme();
-  if (kind === "png") {
-    return renderPng(runs, theme);
+  if (["docx", "md", "tex"].includes(kind)) {
+    return documentOutput(kind, runs, theme);
   }
   if (kind === "rtf") {
     return toRtf(runs, theme);
@@ -490,6 +555,41 @@ function exportContent(kind) {
     '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Pseudocode</title>';
   return header + toHtml(runs, theme);
 }
+
+async function saveOutput(name, content, format) {
+  if (invoke) {
+    const text = content instanceof Blob ? await encodeBinary(content) : content;
+    name = await invoke("save_file", { name, text, rich: format === "rtf", format });
+  } else {
+    download(content, name, exportTypes[format]);
+  }
+  if (name) status("Exported " + name);
+  return name;
+}
+
+function printCurrent() {
+  const runs = outputRuns();
+  if (!runs.length) {
+    status("Enter some pseudocode to print.", true);
+    return;
+  }
+  return printDocument(runs, currentTheme(), readPreferences().margin);
+}
+
+const smart = setupSmart({ source, get, applyDialect, baseDialect, status });
+const images = setupImages({ get, outputRuns, currentTheme, status, saveOutput });
+setupShell({
+  get,
+  invoke,
+  hosted,
+  source,
+  status,
+  tabs,
+  loadFiles,
+  smart,
+  images,
+  print: printCurrent,
+});
 
 async function save(isExport) {
   if (isExport && source.value !== renderedSource) refresh();
@@ -504,19 +604,27 @@ async function save(isExport) {
     : base + ".txt";
   let name = isExport ? base + "." + kind : sourceFile;
   try {
+    if (kind === "pdf") {
+      await printCurrent();
+      return;
+    }
+    if (kind === "png" || kind === "svg") {
+      await images.exportImage(kind, base);
+      return;
+    }
+    const page = tabs.current();
     const content = await exportContent(kind);
-    if (invoke) {
-      const text = kind === "png" ? await encodePng(content) : content;
-      name = await invoke("save_file", { name, text, rich: kind === "rtf", format: kind });
-      if (!name) {
+    name = await saveOutput(name, content, kind);
+    if (!name) return;
+
+    // a native save dialog can stay open while the active document changes
+    if (!isExport) {
+      rememberFile({ name, text: content });
+      if (tabs.current() !== page) {
+        tabs.savedPage(page, content, name);
+        persistDraft();
         return;
       }
-    } else {
-      download(content, name, exportTypes[kind]);
-    }
-
-    // exporting a copy doesn't mark the original as saved
-    if (!isExport) {
       saved = content;
       clearTimeout(draftTimer);
       initialExample = false;
@@ -569,7 +677,7 @@ async function copyOutput(kind, text, runs) {
   const theme = currentTheme();
   if (kind === "png") {
     if (invoke) {
-      const png = await encodePng(await renderPng(runs, theme));
+      const png = await encodeBinary(await renderPng(runs, theme));
       return invoke("copy_image", { png });
     }
     if (!navigator.clipboard?.write || !globalThis.ClipboardItem) {
@@ -662,7 +770,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") persistDraft();
 });
 globalThis.addEventListener("beforeunload", (event) => {
-  if (!persistDraft() && source.value !== saved) {
+  if (!persistDraft() && (source.value !== saved || tabs.otherDrafts().length)) {
     event.preventDefault();
     event.returnValue = "";
   }
@@ -831,7 +939,8 @@ get("restore-draft").addEventListener("click", () => {
   source.value = draft.text;
   sourceName = draft.name;
   initialExample = false;
-  saved = null;
+  saved = draft.dirty === false ? source.value : null;
+  tabs.recover(draft.others);
   // restoring an older snapshot must leave a newer tab's draft intact
   if (!isCurrentDraft(draft)) {
     detachedDraftText = draft.text;

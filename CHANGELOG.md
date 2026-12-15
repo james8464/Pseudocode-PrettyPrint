@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.0.0
+
+- Replaced the preview cutoff with background, incremental highlighting and visible syntax blocks.
+- Added optional editing assistance, local convention detection, checks and algorithm templates.
+- Added a theme gallery, per-role styling, theme exchange and separate light and dark preferences.
+- Added image previews, multi-page PNG archives, SVG, Word, Markdown, LaTeX and print-to-PDF.
+- Added tabs, draft recovery across tabs, recent files, drag and drop and offline web installation.
+- Added searchable commands, native menus and settings, keyboard controls and optional release checks.
+
 ## 2.5.0
 
 - Added 11 theme presets and a live editor for saving, duplicating and deleting custom themes.

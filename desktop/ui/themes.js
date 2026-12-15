@@ -1,4 +1,4 @@
-// keep this list small enough to fit in the system font menu
+// only pass known font names to the css and rtf writers
 export const themeFonts = [
   "Menlo",
   "Consolas",
@@ -10,6 +10,33 @@ export const themeFonts = [
   "Cascadia Code",
   "Arial",
   "Georgia",
+  "Andale Mono",
+  "Aptos",
+  "Aptos Mono",
+  "Calibri",
+  "Cambria",
+  "Cascadia Mono",
+  "Comic Sans MS",
+  "Courier",
+  "DejaVu Sans Mono",
+  "Droid Sans Mono",
+  "Geneva",
+  "Helvetica",
+  "Helvetica Neue",
+  "IBM Plex Mono",
+  "Inconsolata",
+  "Iosevka",
+  "Liberation Mono",
+  "Lucida Console",
+  "Lucida Grande",
+  "Monaspace Neon",
+  "Roboto Mono",
+  "Segoe UI",
+  "Source Code Pro",
+  "Tahoma",
+  "Times New Roman",
+  "Ubuntu Mono",
+  "Verdana",
 ];
 export const colourLabels = {
   plain: "Text",
@@ -71,6 +98,31 @@ function safeNumber(value, min, max, fallback) {
   return value;
 }
 
+const emphasisKeys = ["bold", "italic", "underline"];
+
+export function roleStyle(theme, role) {
+  const override = theme.styles?.[role];
+  return {
+    bold: override?.bold ?? (theme.bold === true && (role === "keyword" || role === "callable")),
+    italic: override?.italic ?? (theme.italic === true && role === "comment"),
+    underline: override?.underline === true,
+  };
+}
+
+function cleanRoleStyles(styles) {
+  const clean = {};
+  for (const role of Object.keys(colourLabels)) {
+    const entry = styles?.[role];
+    for (const key of emphasisKeys) {
+      if (typeof entry?.[key] === "boolean") {
+        clean[role] ??= {};
+        clean[role][key] = entry[key];
+      }
+    }
+  }
+  return clean;
+}
+
 // saved settings may have been edited outside the app
 // never interpolate arbitrary font names or css into a document
 export function normalizeTheme(input) {
@@ -81,6 +133,7 @@ export function normalizeTheme(input) {
   }
   return {
     colours,
+    styles: cleanRoleStyles(input?.styles),
     background: safeColour(input?.background, base.background),
     font: themeFonts.includes(input?.font) ? input.font : base.font,
     size: Math.round(safeNumber(input?.size, 10, 32, 14)),
@@ -113,5 +166,47 @@ export function readAppearance(data) {
     }
   }
   const active = choices.find((item) => item.id === data?.active) ?? choices[0];
-  return { choices, active };
+  const known = (id) => choices.some((theme) => theme.id === id);
+  const automatic = data?.automatic === true;
+  const light = known(data?.light) ? data.light : "colour";
+  const dark = known(data?.dark) ? data.dark : "xcode-dark";
+  return { choices, active, automatic, light, dark };
+}
+
+export function parseThemeFile(text) {
+  const { version, theme } = JSON.parse(text) ?? {};
+  const invalid = new Error("Choose a valid PrettyPrint theme file.");
+  if (
+    version !== 1 ||
+    typeof theme?.name !== "string" ||
+    !theme.name.trim() ||
+    theme.name.length > 36
+  )
+    throw invalid;
+  const clean = normalizeTheme(theme);
+  for (const [key, value] of Object.entries(clean)) {
+    if (key === "styles" || key === "colours") continue;
+    if (theme[key] !== value) throw invalid;
+  }
+  if (Math.round(clean.spacing * 20) / 20 !== clean.spacing) throw invalid;
+  for (const role of Object.keys(colourLabels)) {
+    if (theme.colours?.[role] !== clean.colours[role]) throw invalid;
+  }
+  if (theme.styles !== undefined) {
+    if (!theme.styles || typeof theme.styles !== "object" || Array.isArray(theme.styles))
+      throw invalid;
+    for (const [role, styles] of Object.entries(theme.styles)) {
+      if (
+        !Object.hasOwn(colourLabels, role) ||
+        !styles ||
+        typeof styles !== "object" ||
+        Array.isArray(styles)
+      )
+        throw invalid;
+      for (const [key, value] of Object.entries(styles)) {
+        if (!emphasisKeys.includes(key) || typeof value !== "boolean") throw invalid;
+      }
+    }
+  }
+  return { ...clean, name: theme.name.trim() };
 }

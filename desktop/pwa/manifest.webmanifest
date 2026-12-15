@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "Pseudocode PrettyPrint",
+  "short_name": "PrettyPrint",
+  "description": "Write pseudocode, customise its highlighting and share formatted documents.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f6f6f8",
+  "theme_color": "#29292c",
+  "icons": [
+    {"src":"./icon-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"./icon-512.png","sizes":"512x512","type":"image/png"}
+  ]
+}

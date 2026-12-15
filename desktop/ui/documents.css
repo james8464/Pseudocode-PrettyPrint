@@ -1,0 +1,25 @@
+#print-document {
+  display: none;
+}
+
+@media print {
+  html:has(#print-document),
+  body:has(#print-document) {
+    display: block;
+    overflow: visible;
+    height: auto;
+    background: white;
+  }
+
+  body:has(#print-document) > :not(#print-document) {
+    display: none !important;
+  }
+
+  #print-document {
+    display: block;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}

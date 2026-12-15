@@ -77,6 +77,7 @@ export function saveDraft(draft) {
   if (draft && draft.text.length > sourceLimit) {
     return false;
   }
+  if (draft?.others?.some((page) => page.text.length > sourceLimit)) return false;
   return writeLocal(draftKey, draft);
 }
 
@@ -87,7 +88,8 @@ export function isCurrentDraft(snapshot) {
     current.owner === snapshot.owner &&
     current.text === snapshot.text &&
     current.name === snapshot.name &&
-    current.dialect === snapshot.dialect
+    current.dialect === snapshot.dialect &&
+    JSON.stringify(current.others) === JSON.stringify(snapshot.others)
   );
 }
 

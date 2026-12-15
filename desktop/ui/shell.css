@@ -1,0 +1,227 @@
+.app:has(#tabs:not([hidden])) {
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+#tabs,
+#tabs > div,
+.command-search,
+#actions button,
+#preferences label {
+  display: flex;
+  align-items: center;
+}
+#tabs {
+  overflow-x: auto;
+  background: var(--window);
+  border-bottom: 1px solid var(--edge);
+  scrollbar-width: thin;
+}
+#tabs > div {
+  border-right: 1px solid var(--edge);
+  flex: 1;
+  min-width: 132px;
+  max-width: 245px;
+  padding-inline: 4px;
+}
+#tabs > div:has([aria-pressed="true"]) {
+  background: var(--paper);
+  box-shadow: inset 0 -2px var(--focus);
+}
+#tabs button {
+  font-size: 12px;
+  padding: 4px 8px;
+  min-height: 30px;
+}
+#tabs button[aria-pressed] {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+#tabs button:not([aria-pressed]) {
+  font-size: 16px;
+  color: var(--muted);
+}
+#tabs button:focus-visible {
+  outline-offset: -3px;
+}
+#palette-dialog {
+  width: min(480px, calc(100% - 24px));
+  padding: 0;
+  align-self: start;
+  top: min(12vh, 80px);
+  margin: 0 auto;
+  overflow: hidden;
+}
+.command-search {
+  padding: 10px 14px;
+  gap: 7px;
+  border-bottom: 1px solid var(--edge);
+}
+.command-search svg {
+  color: var(--muted);
+}
+#query {
+  background: transparent;
+  outline: 0;
+  box-shadow: none;
+  border: 0;
+  font-size: 16px;
+  min-width: 0;
+  flex: 1;
+  padding-inline: 2px;
+}
+#dismiss,
+kbd {
+  color: var(--muted);
+  font: 12px system-ui;
+}
+#actions {
+  padding: 6px;
+  max-height: min(420px, 65dvh);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+#actions button {
+  width: 100%;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 450;
+  padding: 9px 12px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#actions button.active {
+  background: var(--accent);
+  color: white;
+}
+#actions button.active kbd {
+  color: inherit;
+}
+#actions p {
+  padding: 16px;
+  text-align: center;
+  margin: 0;
+}
+#preferences {
+  padding: 18px;
+  width: min(430px, 100%);
+  box-sizing: border-box;
+}
+#preferences h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+#preferences fieldset {
+  margin: 12px 0;
+  border-radius: 12px;
+  border: 1px solid var(--edge);
+  padding: 4px 12px;
+  background: var(--heading);
+  min-width: 0;
+}
+#preferences label {
+  font-weight: 400;
+  margin: 0;
+  padding: 7px 0;
+  gap: 8px;
+  justify-content: space-between;
+}
+#preferences label + label {
+  border-top: 1px solid var(--hairline);
+}
+#preferences legend {
+  font-weight: 600;
+}
+#preferences input {
+  margin: 0;
+  min-height: auto;
+  width: auto;
+  accent-color: var(--accent);
+  max-width: 40%;
+}
+#preferences input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+}
+#preferences .dialog-actions {
+  margin-top: 12px;
+}
+#preferences output {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+#preference-error {
+  color: var(--error);
+}
+.hide-lines .gutter {
+  display: none;
+}
+.hide-lines :is(.source-body, .preview-body) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.hide-lines :is(#source, #preview) {
+  padding-left: 20px;
+}
+.more-contrast {
+  --edge: var(--ink);
+  --hairline: var(--muted);
+  --hint: var(--muted);
+}
+.less-motion *,
+.less-motion *::before,
+.less-motion *::after {
+  transition: none !important;
+  animation: none !important;
+  scroll-behavior: auto !important;
+}
+.focus-mode .app {
+  display: block;
+}
+.focus-mode :is(.toolbar, .statusbar, .pane-header, #tabs) {
+  display: none;
+}
+.focus-mode .workspace {
+  height: 100%;
+}
+.focus-mode .pane {
+  grid-template-rows: minmax(0, 1fr);
+}
+#leave-focus {
+  position: fixed;
+  bottom: 15px;
+  right: 18px;
+  z-index: 3;
+  font-size: 12px;
+  box-shadow: 0 1px 5px #0002;
+  background: var(--surface);
+}
+body.dragging .workspace {
+  outline: 3px solid var(--focus);
+  outline-offset: -4px;
+}
+@media (max-width: 1050px) {
+  .document-label {
+    max-width: 12vw;
+  }
+  .file-actions {
+    margin-left: 0;
+    padding-left: 4px;
+  }
+}
+@media (min-width: 616px) and (max-width: 820px) {
+  .document img {
+    display: none;
+  }
+  .file-actions button {
+    width: 28px;
+  }
+  .file-actions {
+    gap: 0;
+  }
+}
+@media (max-width: 615px) {
+  .document-label {
+    max-width: 52vw;
+  }
+}

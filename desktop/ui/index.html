@@ -7,6 +7,11 @@
     <link rel="icon" href="mark.png" />
     <title>Pseudocode PrettyPrint</title>
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="smart.css" />
+    <link rel="stylesheet" href="themes.css" />
+    <link rel="stylesheet" href="images.css" />
+    <link rel="stylesheet" href="shell.css" />
+    <link rel="stylesheet" href="documents.css" />
     <script type="module" src="app.js"></script>
   </head>
   <body>
@@ -28,6 +33,18 @@
             <button type="button" id="save" aria-label="Save Source…" title="Save Source…">
               <svg aria-hidden="true" viewBox="0 0 24 24">
                 <path d="M12 3v12m-5-5 5 5 5-5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              id="commands"
+              title="Commands and settings"
+              aria-label="Commands and settings"
+              aria-haspopup="dialog"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="9" />
+                <path stroke-width="2.6" d="M8 12h.01M12 12h.01M16 12h.01" />
               </svg>
             </button>
           </div>
@@ -82,6 +99,11 @@
                 <option value="rtf">Rich text (.rtf)</option>
                 <option value="html">Web page (.html)</option>
                 <option value="png">Image (.png)</option>
+                <option value="svg">Vector image (.svg)</option>
+                <option value="pdf">Print / Save PDF…</option>
+                <option value="docx">Word (.docx)</option>
+                <option value="md">Markdown (.md)</option>
+                <option value="tex">LaTeX (.tex)</option>
                 <option value="txt">Plain text (.txt)</option>
               </select>
             </label>
@@ -109,6 +131,8 @@
         </div>
       </header>
 
+      <nav id="tabs" aria-label="Open documents" hidden></nav>
+      <button id="leave-focus" hidden>Exit focus</button>
       <div class="workspace" id="workspace">
         <section id="editor-pane" class="pane" aria-labelledby="source-title">
           <header class="pane-header">
@@ -231,6 +255,28 @@
       </footer>
     </main>
 
+    <dialog id="preferences" aria-labelledby="preference-heading"></dialog>
+    <dialog id="palette-dialog" aria-label="Commands">
+      <div class="command-search">
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <circle cx="10" cy="10" r="7" />
+          <path d="m15 15 6 6" />
+        </svg>
+        <input
+          id="query"
+          type="search"
+          role="combobox"
+          aria-controls="actions"
+          aria-expanded="true"
+          aria-autocomplete="list"
+          aria-label="Search commands"
+          placeholder="Search commands…"
+          autocomplete="off"
+        />
+        <button id="dismiss" aria-label="Close commands">Esc</button>
+      </div>
+      <div id="actions" role="listbox" aria-label="Available commands"></div>
+    </dialog>
     <dialog id="theme-dialog" aria-labelledby="theme-title">
       <form id="theme-form">
         <h2 id="theme-title">Customise theme</h2>
@@ -302,6 +348,12 @@
       </div>
     </dialog>
     <input type="file" id="rule-picker" hidden accept=".json,application/json" />
-    <input type="file" id="file-picker" hidden accept=".txt,.pseudo,.pseudocode,.psc,text/plain" />
+    <input
+      type="file"
+      id="file-picker"
+      multiple
+      hidden
+      accept=".txt,.pseudo,.pseudocode,.psc,text/plain"
+    />
   </body>
 </html>

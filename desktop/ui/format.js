@@ -1,5 +1,5 @@
 import { dialects, isDialect, roles } from "./dialects.js";
-import { normalizeTheme, presets } from "./themes.js";
+import { normalizeTheme, presets, roleStyle } from "./themes.js";
 
 const overrideRoles = new Set(roles);
 export const palette = presets[0].colours;
@@ -79,7 +79,8 @@ function* tokenize(source, useFlexibleSyntax) {
         /[\w.)\]]/.test(source[offset - 1] ?? "")
       ) {
         yield { text: ".", kind: "other", offset };
-        text = number.slice(1);
+        yield { text: number.slice(1), kind, offset: offset + 1 };
+        continue;
       }
     } else if (text === "/*") {
       const end = source.indexOf("*/", expression.lastIndex);
@@ -129,10 +130,10 @@ function declaredNames(source, declarations, useFlexibleSyntax) {
   return known;
 }
 
-export function format(source, classes = null, dialect = "cambridge") {
+export function format(source, classes = null, dialect = "cambridge", names, visit) {
   const preset = isDialect(dialect) ? dialects[dialect] : dialects.cambridge;
   const useFlexibleSyntax = classes !== null || dialect !== "cambridge";
-  const known = declaredNames(source, preset.declarations, useFlexibleSyntax);
+  const known = names ?? declaredNames(source, preset.declarations, useFlexibleSyntax);
   const openingParen = /\s*\(/y;
   const runs = [];
   let previous;
@@ -176,6 +177,10 @@ export function format(source, classes = null, dialect = "cambridge") {
       previous = undefined;
     }
 
+    if (visit) {
+      visit(token, role);
+      continue;
+    }
     const last = runs.at(-1);
     if (last?.role === role) {
       last.text += text;
@@ -186,23 +191,103 @@ export function format(source, classes = null, dialect = "cambridge") {
   return { runs, warnings, firstWarning };
 }
 
+// keep role data compact when sending millions of characters to the editor
+const tokenRoles = ["plain", "keyword", "callable", "string", "comment", "number", "member"];
+const roleCodes = new Map(tokenRoles.map((role, code) => [role, code]));
+
+export function decodeRoles(source, codes, start = 0, end = source.length) {
+  const runs = [];
+  let from = start;
+  while (from < end) {
+    const code = codes[from];
+    let to = from + 1;
+    while (to < end && codes[to] === code) {
+      to++;
+    }
+    runs.push({ text: source.slice(from, to), role: tokenRoles[code] });
+    from = to;
+  }
+  return runs;
+}
+
+function encodeBlock(text, rules, dialect, names) {
+  const codes = new Uint8Array(text.length);
+  const { warnings, firstWarning } = format(text, rules, dialect, names, (token, role) => {
+    if (role !== "plain") {
+      codes.fill(roleCodes.get(role), token.offset, token.offset + token.text.length);
+    }
+  });
+  return { codes, warnings, firstWarning };
+}
+
+export function createHighlighter() {
+  let cache = new Map();
+  let context;
+
+  return function highlight(source, rules, dialect) {
+    const preset = dialects[dialect] ?? dialects.cambridge;
+    const flexibleSyntax = rules !== null || dialect !== "cambridge";
+    const names = declaredNames(source, preset.declarations, flexibleSyntax);
+    const signature = JSON.stringify([dialect, rules, [...names]]);
+    if (context !== signature) {
+      cache.clear();
+      context = signature;
+    }
+
+    // block comments and calls split across lines can affect the neighbouring block
+    // keep the full scanner for those documents so exports and previews agree
+    if ((flexibleSyntax && source.includes("/*")) || /\n[^\S\n]*\(/u.test(source)) {
+      return { ...encodeBlock(source, rules, dialect, names), scanned: source.length };
+    }
+
+    const codes = new Uint8Array(source.length);
+    const next = new Map();
+    let scanned = 0;
+    let start = 0;
+    let warnings = 0;
+    let firstWarning;
+
+    while (start < source.length) {
+      const newline = source.indexOf("\n", start + 2048);
+      const end = newline < 0 ? source.length : newline + 1;
+      const text = source.slice(start, end);
+      let block = next.get(text) ?? cache.get(text);
+      if (!block) {
+        block = encodeBlock(text, rules, dialect, names);
+        scanned += text.length;
+      }
+      next.set(text, block);
+      codes.set(block.codes, start);
+      warnings += block.warnings;
+      if (!firstWarning && block.firstWarning) {
+        const before = source.slice(0, start).match(/\r\n?|\n/g)?.length ?? 0;
+        firstWarning = block.firstWarning.replace(/\d+$/, (line) => String(before + Number(line)));
+      }
+      start = end;
+    }
+    // only retain blocks that still belong to this document
+    cache = next;
+    return { codes, warnings, firstWarning, scanned };
+  };
+}
+
 const htmlEntities = new Map([
   ["&", "&amp;"],
   ["<", "&lt;"],
   [">", "&gt;"],
 ]);
 
-function boldRole(theme, role) {
-  return theme.bold && (role === "keyword" || role === "callable");
-}
-
 function htmlSpan(theme, role) {
   const styles = ["color:" + theme.colours[role]];
-  if (boldRole(theme, role)) {
+  const emphasis = roleStyle(theme, role);
+  if (emphasis.bold) {
     styles.push("font-weight:bold");
   }
-  if (theme.italic && role === "comment") {
+  if (emphasis.italic) {
     styles.push("font-style:italic");
+  }
+  if (emphasis.underline) {
+    styles.push("text-decoration:underline");
   }
   return `<span style="${styles.join(";")}">`;
 }
@@ -305,9 +390,11 @@ export function toRtf(runs, choice) {
   const styles = new Map();
   for (const [role, hex] of Object.entries(theme.colours)) {
     colours.push(rtfColour(hex));
-    const weight = boldRole(theme, role) ? "\\b" : "\\b0";
-    const italic = theme.italic && role === "comment" ? "\\i" : "\\i0";
-    styles.set(role, `\\cf${colours.length}${weight}${italic} `);
+    const emphasis = roleStyle(theme, role);
+    const weight = emphasis.bold ? "\\b" : "\\b0";
+    const italic = emphasis.italic ? "\\i" : "\\i0";
+    const line = emphasis.underline ? "\\ul" : "\\ulnone";
+    styles.set(role, `${line}\\cf${colours.length}${weight}${italic} `);
   }
 
   let background = "";

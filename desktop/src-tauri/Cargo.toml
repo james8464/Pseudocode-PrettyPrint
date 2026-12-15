@@ -1,6 +1,6 @@
 [package]
 name = "pseudocode-prettyprint"
-version = "2.5.0"
+version = "3.0.0"
 edition = "2021"
 
 [build-dependencies]
@@ -12,6 +12,8 @@ clipboard-rs = "0.3.6"
 image = { version = "0.25", default-features = false, features = ["png"] }
 rfd = "0.15"
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.13", default-features = false, features = ["native-tls"] }
 tauri = "2"
 tempfile = "3"
 

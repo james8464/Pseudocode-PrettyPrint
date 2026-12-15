@@ -38,6 +38,32 @@ jobs:
         # give the Tk smoke tests a display on headless runners
         run: xvfb-run -a python -m pytest -rs
 
+  typeset:
+    name: Compile a LaTeX export
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install XeLaTeX
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends texlive-xetex fonts-lmodern
+      - name: Compile the exported document
+        working-directory: desktop
+        run: |
+          node --input-type=module <<'JS'
+          import { writeFileSync } from "node:fs";
+          import { documentOutput } from "./ui/documents.js";
+          import { format } from "./ui/format.js";
+          import { presets } from "./ui/themes.js";
+          const {runs} = format('IF score > 0 THEN\n    OUTPUT "100% & #1"\nENDIF');
+          writeFileSync("sample.tex", documentOutput("tex", runs, presets[1]));
+          JS
+          xelatex -no-shell-escape -halt-on-error -interaction=nonstopmode sample.tex
+          test -s sample.pdf
+
   browser:
     name: Test browser edition
     runs-on: ubuntu-24.04

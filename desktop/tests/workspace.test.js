@@ -12,16 +12,16 @@ test("round trips editable rules and accepts only supported roles", () => {
   assert.throws(() => parseRules("green: x"), /role/);
   assert.throws(() => parseRules("keyword: x<>"), /invalid identifier/);
   const result = format("loopUntil loopuntil Résumé value", original, "general");
-  assert(result.runs.some(run => run.text === "loopUntil" && run.role === "keyword"));
-  assert(!result.runs.some(run => run.text === "loopuntil" && run.role === "keyword"));
+  assert(result.runs.some((run) => run.text === "loopUntil" && run.role === "keyword"));
+  assert(!result.runs.some((run) => run.text === "loopuntil" && run.role === "keyword"));
 });
 
 test("keeps drafts and reusable rules local and tolerates damaged preferences", () => {
   const values = new Map();
   globalThis.localStorage = {
-    getItem: key => values.get(key) ?? null,
+    getItem: (key) => values.get(key) ?? null,
     setItem: (key, value) => values.set(key, value),
-    removeItem: key => values.delete(key),
+    removeItem: (key) => values.delete(key),
   };
   const settings = {
     dialect: "saved:class",
@@ -48,4 +48,27 @@ test("rule files reject malformed payloads and keep validated classifications", 
   assert.deepEqual(decodeRuleFile(JSON.stringify(profile)), expected);
   assert.throws(() => decodeRuleFile(JSON.stringify({ ...profile, version: 2 })));
   assert.throws(() => decodeRuleFile(JSON.stringify({ ...profile, rules: { bad: "blue" } })));
+});
+
+test("preference migration preserves user choices and bounds numeric inputs", async () => {
+  const { readPreferences, preferencesKey } = await import("../ui/preferences.js");
+  const original = globalThis.localStorage;
+  const store = new Map([
+    ["prettyprint.preferences.v1", JSON.stringify({ lines: false, zoom: 500, margin: -2 })],
+  ]);
+  globalThis.localStorage = {
+    getItem: (key) => store.get(key) ?? null,
+    setItem: (key, value) => store.set(key, value),
+    removeItem: (key) => store.delete(key),
+  };
+  try {
+    const prefs = readPreferences();
+    assert.equal(prefs.lines, false);
+    assert.equal(prefs.zoom, 220);
+    assert.equal(prefs.margin, 0);
+    assert(store.has(preferencesKey));
+    assert(!store.has("prettyprint.preferences.v1"));
+  } finally {
+    globalThis.localStorage = original;
+  }
 });

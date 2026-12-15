@@ -12,17 +12,32 @@ const temporaryDirectory = await mkdtemp(join(tmpdir(), "prettyprint-browser-"))
 const documentPath = join(temporaryDirectory, "index.html");
 execFileSync(process.execPath, ["scripts/build-browser.mjs", documentPath]);
 const document = await readFile(documentPath);
+const resources = new Map();
+for (const name of ["service-worker.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"]) {
+  const type = name.endsWith(".js")
+    ? "text/javascript"
+    : name.endsWith(".png")
+      ? "image/png"
+      : "application/manifest+json";
+  resources.set("/" + name, { type, data: await readFile(join(temporaryDirectory, name)) });
+}
 const server = createServer((request, response) => {
+  const resource = resources.get(request.url);
+  if (resource) {
+    response.writeHead(200, { "Content-Type": resource.type });
+    response.end(resource.data);
+    return;
+  }
   response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
   response.end(document);
 });
-await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const url = `http://127.0.0.1:${server.address().port}`;
 const browser = await chromium.launch();
 
 test.after(async () => {
   await browser.close();
-  await new Promise(resolve => server.close(resolve));
+  await new Promise((resolve) => server.close(resolve));
   await rm(temporaryDirectory, { force: true, recursive: true });
 });
 
@@ -53,8 +68,11 @@ test("local presets and saved rules survive offline reloads", async () => {
   await page.goto(pathToFileURL(documentPath).href);
   for (const id of ["cambridge", "ocr", "aqa", "apcsp", "ib", "structured"]) {
     await page.locator("#dialect").selectOption(id);
-    assert.equal(await page.locator("#source").inputValue(), await page.locator("#preview").textContent());
-    assert(await page.locator("#preview .code-keyword").count() > 0);
+    assert.equal(
+      await page.locator("#source").inputValue(),
+      await page.locator("#preview").textContent(),
+    );
+    assert((await page.locator("#preview .code-keyword").count()) > 0);
   }
   await page.locator("#rules").click();
   assert.equal(await page.locator("#rules-base").inputValue(), "structured");
@@ -69,19 +87,36 @@ test("local presets and saved rules survive offline reloads", async () => {
   await context.close();
 });
 
-test("large documents copy and export beyond the live preview", async () => {
+test("large documents preview, copy and export through the last line", async () => {
   const context = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
   const page = await context.newPage();
   await page.goto(url);
   const text = "SET count TO count + 1\n".repeat(6000) + 'DISPLAY "last row"';
   await page.locator("#file-picker").setInputFiles({
-    name: "large.pseudo", mimeType: "text/plain", buffer: Buffer.from(text),
+    name: "large.pseudo",
+    mimeType: "text/plain",
+    buffer: Buffer.from(text),
   });
   await page.getByText("large.pseudo", { exact: true }).waitFor();
   await page.locator("#dialect").selectOption("structured");
+  await page.waitForFunction(() => {
+    const preview = document.querySelector("#preview");
+    return !preview.hasAttribute("aria-busy") && preview.textContent.endsWith('DISPLAY "last row"');
+  });
+  await page.locator("#source").evaluate((editor) => {
+    editor.scrollTop = editor.scrollHeight;
+  });
+  await page.locator("#preview .code-string").filter({ hasText: "last row" }).waitFor();
+  await page.locator("#preview").evaluate((editor) => {
+    editor.scrollTop = 0;
+  });
+  await page.waitForFunction(() => document.querySelector("#source").scrollTop === 0);
   await page.locator("#copy").click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), text);
-  const [file] = await Promise.all([page.waitForEvent("download"), page.locator("#export").click()]);
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.locator("#export").click(),
+  ]);
   assert.match(await readFile(await file.path(), "utf8"), /last row/);
   await context.close();
 });
@@ -92,8 +127,10 @@ test("an older restore or discard prompt leaves a newer draft available", async 
   await writer.goto(url);
   await writer.locator("#source").fill("OUTPUT 1");
   const draftKey = "prettyprint.draft.v1";
-  await writer.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.text === "OUTPUT 1",
-    draftKey);
+  await writer.waitForFunction(
+    (key) => JSON.parse(localStorage.getItem(key))?.text === "OUTPUT 1",
+    draftKey,
+  );
 
   const restore = await context.newPage();
   const discard = await context.newPage();
@@ -103,13 +140,17 @@ test("an older restore or discard prompt leaves a newer draft available", async 
   await discard.locator("#draft-dialog").waitFor({ state: "visible" });
 
   await writer.locator("#source").fill("OUTPUT 2");
-  await writer.waitForFunction(key => JSON.parse(localStorage.getItem(key))?.text === "OUTPUT 2",
-    draftKey);
+  await writer.waitForFunction(
+    (key) => JSON.parse(localStorage.getItem(key))?.text === "OUTPUT 2",
+    draftKey,
+  );
   await restore.locator("#restore-draft").click();
   assert.equal(await restore.locator("#source").inputValue(), "OUTPUT 1");
   await discard.locator("#discard-draft").click();
-  assert.equal(await discard.evaluate(key => JSON.parse(localStorage.getItem(key))?.text,
-    draftKey), "OUTPUT 2");
+  assert.equal(
+    await discard.evaluate((key) => JSON.parse(localStorage.getItem(key))?.text, draftKey),
+    "OUTPUT 2",
+  );
   await context.close();
 });
 
@@ -149,10 +190,17 @@ test("imports and exports rules and copies a grayscale excerpt", async () => {
   const context = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
   const page = await context.newPage();
   await page.goto(url);
-  const profile = { version: 1, name: "Shared class", base: "general", rules: { RepeatUntil: "keyword" } };
+  const profile = {
+    version: 1,
+    name: "Shared class",
+    base: "general",
+    rules: { RepeatUntil: "keyword" },
+  };
   await page.locator("#rules").click();
   await page.locator("#rule-picker").setInputFiles({
-    name: "class.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(profile)),
+    name: "class.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(profile)),
   });
   await page.getByRole("heading", { name: "Review imported rules" }).waitFor();
   const [download] = await Promise.all([
@@ -163,7 +211,7 @@ test("imports and exports rules and copies a grayscale excerpt", async () => {
   await page.getByRole("button", { name: "Save rules", exact: true }).click();
   const source = page.locator("#source");
   await source.fill("RepeatUntil ready");
-  await source.evaluate(element => element.setSelectionRange(0, 11));
+  await source.evaluate((element) => element.setSelectionRange(0, 11));
   await page.locator("#output-palette").selectOption("print");
   await page.locator("#copy-selection").click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "RepeatUntil");
@@ -182,7 +230,7 @@ test("measures large paste and edit preview latency", async () => {
   await page.goto(url);
   const source = page.locator("#source");
   const text = 'IF ready THEN\n    OUTPUT "α ← 😀"\nENDIF\n'.repeat(2800);
-  await page.evaluate(value => navigator.clipboard.writeText(value), text);
+  await page.evaluate((value) => navigator.clipboard.writeText(value), text);
   await source.focus();
   await source.press("Control+A");
   const measurements = [
@@ -194,8 +242,16 @@ test("measures large paste and edit preview latency", async () => {
     const start = performance.now();
     await input();
     const inputMs = Math.round(performance.now() - start);
-    await page.waitForFunction(expected => document.querySelector("#preview").textContent.startsWith(expected) &&
-      document.querySelector("#preview").textContent.trimEnd().length === expected.trimEnd().length, value);
+    await page.waitForFunction((expected) => {
+      const preview = document.querySelector("#preview");
+      return (
+        !preview.hasAttribute("aria-busy") &&
+        preview.textContent.startsWith(expected) &&
+        preview.textContent.trimEnd().length === expected.trimEnd().length
+      );
+    }, value);
+    // bound the number of styled nodes instead of relying on runner clock speed
+    assert((await page.locator("#preview [class^=code-]").count()) < 4000);
     timings.push(`${Math.round(performance.now() - start)} ms (${inputMs} ms input dispatch)`);
   }
   console.info(`Preview at ${text.length} characters: paste ${timings[0]}, edit ${timings[1]}`);
@@ -217,7 +273,10 @@ test("keyboard shortcuts open UTF-8 files, export RTF and save the original sour
     mimeType: "text/plain",
     buffer: Buffer.from("\ufeff" + original.replaceAll("\n", "\r\n")),
   });
-  await page.waitForFunction(value => document.querySelector("#source").value === value, original);
+  await page.waitForFunction(
+    (value) => document.querySelector("#source").value === value,
+    original,
+  );
   assert.equal(await page.locator("#file-name").textContent(), "lesson.pseudo");
 
   const edited = original + "\nOUTPUT 42";
@@ -239,13 +298,12 @@ test("keyboard shortcuts open UTF-8 files, export RTF and save the original sour
   assert(rtf.includes("\\tab "));
   assert(rtf.includes("\\u8592?"));
   assert(rtf.includes("\\u-10179?\\u-8704?"));
-  assert.equal(await page.evaluate(() =>
-    JSON.parse(localStorage.getItem("prettyprint.draft.v1")).text), edited);
+  assert.equal(
+    await page.evaluate(() => JSON.parse(localStorage.getItem("prettyprint.draft.v1")).text),
+    edited,
+  );
 
-  const [plain] = await Promise.all([
-    page.waitForEvent("download"),
-    page.keyboard.press("Meta+s"),
-  ]);
+  const [plain] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("Meta+s")]);
   assert.equal(plain.suggestedFilename(), "lesson.pseudo");
   assert.equal(await readFile(await plain.path(), "utf8"), edited);
   await page.reload();
@@ -264,17 +322,19 @@ test("bad input preserves the document and a cancelled clear preserves unsaved e
   ];
   for (const { bytes, message } of invalidFiles) {
     await page.locator("#file-picker").setInputFiles({
-      name: "invalid.txt", mimeType: "text/plain", buffer: bytes,
+      name: "invalid.txt",
+      mimeType: "text/plain",
+      buffer: bytes,
     });
     await page.locator("#status").filter({ hasText: message }).waitFor();
     assert.equal(await page.locator("#source").inputValue(), initial);
   }
 
   await page.locator("#source").fill("OUTPUT 23");
-  page.once("dialog", dialog => dialog.dismiss());
+  page.once("dialog", (dialog) => dialog.dismiss());
   await page.locator("#clear").click();
   assert.equal(await page.locator("#source").inputValue(), "OUTPUT 23");
-  page.once("dialog", dialog => dialog.accept());
+  page.once("dialog", (dialog) => dialog.accept());
   await page.locator("#clear").click();
   assert.equal(await page.locator("#source").inputValue(), "");
   for (const control of ["#copy", "#copy-selection", "#export"]) {
@@ -295,7 +355,10 @@ test("an invalid imported rule file leaves edits intact and deletion returns to 
   // document shortcuts must leave the underlying editor alone while a dialog is open
   const shortcutHandled = await page.evaluate(() => {
     const event = new KeyboardEvent("keydown", {
-      bubbles: true, cancelable: true, ctrlKey: true, key: "s",
+      bubbles: true,
+      cancelable: true,
+      ctrlKey: true,
+      key: "s",
     });
     document.activeElement.dispatchEvent(event);
     return event.defaultPrevented;
@@ -304,14 +367,16 @@ test("an invalid imported rule file leaves edits intact and deletion returns to 
   await page.locator("#rules-base").selectOption("ocr");
   await page.locator("#rules-text").fill("keyword: show");
   await page.locator("#rule-picker").setInputFiles({
-    name: "broken.json", mimeType: "application/json", buffer: Buffer.from("{"),
+    name: "broken.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("{"),
   });
   await page.locator("#rules-error").waitFor();
   assert.equal(await page.locator("#rules-name").inputValue(), "Tutorial");
   assert.equal(await page.locator("#rules-text").inputValue(), "keyword: show");
   await page.getByRole("button", { name: "Save rules", exact: true }).click();
   await page.locator("#rules").click();
-  page.once("dialog", dialog => dialog.accept());
+  page.once("dialog", (dialog) => dialog.accept());
   await page.locator("#delete-rules").click();
   await page.reload();
   assert.equal(await page.locator("#dialect").inputValue(), "ocr");
@@ -322,11 +387,15 @@ test("an invalid imported rule file leaves edits intact and deletion returns to 
 test("desktop errors and a cancelled save retain the draft", async () => {
   const context = await browser.newContext();
   await context.addInitScript(() => {
-    globalThis.__TAURI__ = { core: { invoke: async command => {
-      if (command === "save_file") return null;
-      if (command === "copy_formatted") throw new Error("Clipboard unavailable");
-      throw new Error("Unexpected desktop command");
-    } } };
+    globalThis.__TAURI__ = {
+      core: {
+        invoke: async (command) => {
+          if (command === "save_file") return null;
+          if (command === "copy_formatted") throw new Error("Clipboard unavailable");
+          throw new Error("Unexpected desktop command");
+        },
+      },
+    };
   });
   const page = await context.newPage();
   await page.goto(url);
@@ -348,14 +417,14 @@ test("the split editor resizes and keeps controls available at compact widths", 
   const width = async () => (await sourcePane.boundingBox()).width;
   assert.equal(await width(), 540);
   await divider.press("ArrowRight");
-  assert(await width() > 540);
+  assert((await width()) > 540);
   await divider.press("Enter");
   assert.equal(await width(), 540);
   await divider.hover();
   await page.mouse.down();
   await page.mouse.move(400, 240);
   await page.mouse.up();
-  assert(Math.abs(await width() - 400) < 6);
+  assert(Math.abs((await width()) - 400) < 6);
   await divider.dblclick();
   assert.equal(await width(), 540);
   for (const layout of ["edit", "view", "split"]) {
@@ -385,9 +454,13 @@ test("dialog actions keep their accent colour in both appearances", async () => 
   for (const colorScheme of ["light", "dark"]) {
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     for (const button of await page.locator("dialog .primary").all()) {
-      const colours = await button.evaluate(element => {
+      const colours = await button.evaluate((element) => {
         const style = getComputedStyle(element);
-        return [style.backgroundColor, style.color, getComputedStyle(document.getElementById("copy")).backgroundColor];
+        return [
+          style.backgroundColor,
+          style.color,
+          getComputedStyle(document.getElementById("copy")).backgroundColor,
+        ];
       });
       assert.notEqual(colours[0], colours[1]);
       assert.equal(colours[0], colours[2]);
@@ -403,7 +476,7 @@ test("saved themes survive offline reloads and copies can be edited independentl
   const customise = page.locator("#customise");
   const save = page.getByRole("button", { name: "Save theme", exact: true });
   const keyword = page.locator("#preview .code-keyword").first();
-  const colour = () => keyword.evaluate(element => getComputedStyle(element).color);
+  const colour = () => keyword.evaluate((element) => getComputedStyle(element).color);
 
   await menu.selectOption("xcode-dark");
   await customise.click();
@@ -416,7 +489,7 @@ test("saved themes survive offline reloads and copies can be edited independentl
   const original = await menu.inputValue();
   assert.equal(await page.locator("#output-palette option:checked").textContent(), "Lecture notes");
   assert.equal(await colour(), "rgb(51, 187, 119)");
-  assert.equal(await keyword.evaluate(element => getComputedStyle(element).fontSize), "19px");
+  assert.equal(await keyword.evaluate((element) => getComputedStyle(element).fontSize), "19px");
 
   await customise.click();
   await page.locator("#theme-duplicate").click();
@@ -425,7 +498,7 @@ test("saved themes survive offline reloads and copies can be edited independentl
   await save.click();
   assert.equal(await colour(), "rgb(170, 187, 204)");
   await customise.click();
-  page.once("dialog", dialog => dialog.accept());
+  page.once("dialog", (dialog) => dialog.accept());
   await page.locator("#theme-delete").click();
   await page.reload();
   assert.equal(await menu.locator("option").filter({ hasText: "Revision" }).count(), 0);
@@ -451,7 +524,7 @@ test("HTML exports escape source markup and clipboard code stays plain text", as
   await page.locator("#source").fill(text);
   await page.locator("#output-palette").selectOption("xcode-dark");
   const html = (await exportDocument(page, "html")).toString();
-  const result = await page.evaluate(markup => {
+  const result = await page.evaluate((markup) => {
     const doc = new DOMParser().parseFromString(markup, "text/html");
     return { scripts: doc.scripts.length, body: doc.body.textContent.trim() };
   }, html);
@@ -464,7 +537,7 @@ test("HTML exports escape source markup and clipboard code stays plain text", as
     await page.locator("#copy-format").selectOption(format);
     await page.evaluate(() => navigator.clipboard.writeText("waiting"));
     await page.locator("#copy").click();
-    await page.waitForFunction(async () => await navigator.clipboard.readText() !== "waiting");
+    await page.waitForFunction(async () => (await navigator.clipboard.readText()) !== "waiting");
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     if (format === "markup") {
       assert.match(copied, /&lt;script&gt;/);
@@ -490,7 +563,7 @@ test("PNG export renders the document while Copy Selection renders just the exce
   const fullHeight = file.readUInt32BE(20);
   await page.evaluate(() => navigator.clipboard.writeText("waiting"));
   await page.locator("#copy-format").selectOption("png");
-  await page.locator("#source").evaluate(element => element.setSelectionRange(0, 6));
+  await page.locator("#source").evaluate((element) => element.setSelectionRange(0, 6));
   await page.locator("#copy-selection").click();
   await page.waitForFunction(async () => {
     const [item] = await navigator.clipboard.read();
@@ -535,5 +608,158 @@ test("desktop clipboard commands receive real RTF and PNG payloads", async () =>
   await page.waitForFunction(() => window.calls.copy_image);
   const png = await page.evaluate(() => window.calls.copy_image.png);
   assert.equal(Buffer.from(png, "base64").subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  await page.close();
+});
+
+async function command(page, id) {
+  await page.locator("#commands").click();
+  await page
+    .locator('[data-command="' + id + '"]')
+    .first()
+    .click();
+}
+
+test("tab recovery preserves independent edits and switching keeps the selected dialect", async () => {
+  const page = await browser.newPage();
+  await page.goto(url);
+  const source = page.locator("#source");
+  await source.fill("OUTPUT 23");
+  await command(page, "tabs");
+  await source.fill("print(45)");
+  await page.locator("#dialect").selectOption("ocr");
+  await page.locator("#tabs button[aria-pressed]").first().click();
+  assert.equal(await source.inputValue(), "OUTPUT 23");
+  assert.equal(await page.locator("#dialect").inputValue(), "cambridge");
+  await page.reload();
+  await page.locator("#restore-draft").click();
+  assert.equal(await source.inputValue(), "OUTPUT 23");
+  await page.locator("#tabs button[aria-pressed]").last().click();
+  assert.equal(await source.inputValue(), "print(45)");
+  assert.equal(await page.locator("#dialect").inputValue(), "ocr");
+  await page.close();
+});
+
+test("dropped files keep unsaved work and recent copies can be cleared", async () => {
+  const page = await browser.newPage();
+  await page.goto(url);
+  await page.locator("#source").fill("draft");
+  await page.evaluate(() => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(["OUTPUT 3"], "drop.txt"));
+    window.dispatchEvent(new DragEvent("drop", { dataTransfer, cancelable: true }));
+  });
+  await page.getByText("drop.txt", { exact: true }).first().waitFor();
+  assert.equal(await page.locator("#source").inputValue(), "OUTPUT 3");
+  await command(page, "recent");
+  assert.equal(await page.locator("#tabs button[aria-pressed]").count(), 3);
+  await command(page, "clear-recent");
+  assert.equal(await page.evaluate(() => localStorage.getItem("prettyprint.recent.v1")), null);
+  await page.close();
+});
+
+test("commands, settings, search and smart editing work in the offline editor", async () => {
+  const page = await browser.newPage();
+  await page.goto(pathToFileURL(documentPath).href);
+  await page.keyboard.press("Control+k");
+  await page.locator("#query").fill("settings…");
+  await page.keyboard.press("Enter");
+  await page.locator('[data-pref="lines"]').uncheck();
+  await page.locator("#sync-scroll").uncheck();
+  await page.locator("#done").click();
+  assert(await page.locator("#source-lines").isHidden());
+  await command(page, "focus");
+  assert(await page.locator("#commands").isHidden());
+  await page.keyboard.press("Escape");
+  await command(page, "tools");
+  await page.locator("#smart-complete").check();
+  await page.locator("#smart-done").click();
+  await page.locator("#source").fill("IF count THEN");
+  await page.locator("#source").press("Enter");
+  assert.match(await page.locator("#source").inputValue(), /ENDIF/);
+  await page.keyboard.press("Control+f");
+  await page.locator("#smart-query").fill("count");
+  await page.locator("#smart-replacement").fill("total");
+  await page.locator("#smart-all").click();
+  assert.match(await page.locator("#source").inputValue(), /total/);
+  await page.close();
+});
+
+test("gallery, image options, all new document formats and print use the active editor", async () => {
+  const page = await browser.newPage();
+  await page.goto(url);
+  await command(page, "gallery");
+  assert((await page.locator("#theme-cards button").count()) >= 11);
+  await page.keyboard.press("Escape");
+  await command(page, "images");
+  await page.locator('#image-settings [name="frame"]').check();
+  await page.locator('#image-settings [name="title"]').fill("Report");
+  await page.locator('#image-settings button[type="submit"]').click();
+  await page.locator("#source").fill("OUTPUT 1234");
+  assert.match((await exportDocument(page, "svg")).toString(), /Report/);
+  assert.match((await exportDocument(page, "md")).toString(), /OUTPUT 1234/);
+  assert.match((await exportDocument(page, "tex")).toString(), /1234/);
+  assert.equal((await exportDocument(page, "docx")).readUInt32LE(0), 0x04034b50);
+  await page.evaluate(() => {
+    window.print = () => {
+      window.printed = document.querySelector("#print-document").textContent;
+    };
+  });
+  await command(page, "print");
+  assert.equal(await page.evaluate(() => window.printed), "OUTPUT 1234");
+  await page.close();
+});
+
+test("installed web editor reopens offline with a worker and complete highlighting", async () => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(url);
+  await page.waitForFunction(() => navigator.serviceWorker.controller);
+  await context.setOffline(true);
+  await page.reload();
+  const text = "OUTPUT 42\n".repeat(15000) + "OUTPUT 888";
+  const worker = page.waitForEvent("worker");
+  await page
+    .locator("#file-picker")
+    .setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from(text) });
+  await worker;
+  await page.waitForFunction(() =>
+    document.querySelector("#preview").textContent.endsWith("OUTPUT 888"),
+  );
+  await page.locator("#source").evaluate((field) => (field.scrollTop = field.scrollHeight));
+  await page.waitForFunction(() =>
+    document.querySelector("#preview [data-start]:last-child .code-keyword"),
+  );
+  assert((await page.locator("#preview .code-keyword").count()) < 2000);
+  await context.close();
+});
+
+test("the native menu opens preferences and checks the public release only on request", async () => {
+  const page = await browser.newPage();
+  await page.addInitScript(() => {
+    window.calls = [];
+    window.__TAURI__ = {
+      core: {
+        invoke: async (name) => {
+          window.calls.push(name);
+          return name === "installed_version" ? "3.0.0" : "3.1.0";
+        },
+      },
+    };
+  });
+  await page.goto(url);
+  assert.deepEqual(await page.evaluate(() => window.calls), []);
+  for (const detail of ["preferences", "updates", "fullscreen"]) {
+    await page.evaluate(
+      (detail) => window.dispatchEvent(new CustomEvent("prettyprint-command", { detail })),
+      detail,
+    );
+  }
+  await page.getByText("PrettyPrint 3.1.0 is available on GitHub Releases.").waitFor();
+  assert.deepEqual(await page.evaluate(() => window.calls), [
+    "open_preferences",
+    "check_updates",
+    "installed_version",
+    "toggle_fullscreen",
+  ]);
   await page.close();
 });
