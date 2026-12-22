@@ -1,5 +1,9 @@
 # Pseudocode PrettyPrint
 
+Paste pseudocode into PrettyPrint, choose the convention your course uses and copy the highlighted result into a report. You can also open a text file and export your work offline.
+
+[Editing tools](#edit-and-check-code) · [Colours and fonts](#choose-colours-and-fonts) · [Sharing](#share-your-work)
+
 ## Install or open
 
 - **Browser** — [Open PrettyPrint](https://pseudocode-prettyprint.onrender.com/). To install it, use **File → Add to Dock** in Safari on Mac, or the install option in Chrome or Edge. Open it online once before working offline.
