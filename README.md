@@ -55,7 +55,9 @@ Use the arrows beside **Copy** and **Export** to choose formats independently. C
 | Web pages | Export HTML or copy HTML code |
 | Notes and typesetting | Export Markdown, plain text or LaTeX for XeLaTeX or LuaLaTeX |
 
-**RTF code** copies raw markup. Use **Copy Formatted** for styled pasting in a browser. If your browser blocks clipboard access, export a file instead.
+If your document shows RTF commands, you copied **RTF code**. Choose **Copy Formatted** and paste again with formatting enabled. If the browser blocks clipboard access, export a file instead.
+
+Use the [clipboard example](docs/clipboard-checks.md) to check that indentation, blank lines and symbols survive the paste.
 
 Open **••• → Image settings and preview** to choose a background, frame, title, padding, corner radius, scale and line numbers. Select **Apply**, then export. Long PNG exports split into a ZIP of numbered pages. For very long files, use smaller selections or a document format.
 
