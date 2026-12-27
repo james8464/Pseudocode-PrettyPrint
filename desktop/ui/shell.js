@@ -111,6 +111,7 @@ export function setupShell({
     ["tools", "Editing tools and templates", smart.open],
     ["find", "Find and replace", smart.find, "F"],
     ["check", "Check pseudocode", smart.check],
+    ["trace", "Trace table", smart.trace],
     [
       "gallery",
       "Theme gallery",

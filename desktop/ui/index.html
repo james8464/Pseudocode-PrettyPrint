@@ -8,6 +8,7 @@
     <title>Pseudocode PrettyPrint</title>
     <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="smart.css" />
+    <link rel="stylesheet" href="trace.css" />
     <link rel="stylesheet" href="themes.css" />
     <link rel="stylesheet" href="images.css" />
     <link rel="stylesheet" href="shell.css" />
@@ -337,6 +338,49 @@
           <button class="primary" type="submit">Save rules</button>
         </div>
       </form>
+    </dialog>
+    <dialog id="trace" aria-labelledby="trace-title">
+      <div class="smart-row">
+        <h2 id="trace-title">Trace table</h2>
+        <button id="trace-reset">Start again</button>
+        <button id="trace-done">Done</button>
+      </div>
+      <p>
+        Choose the next line yourself. Change just the values you need. Blank fields keep the
+        previous value.
+      </p>
+      <p id="trace-stale" hidden>
+        The source has changed. This table still uses the earlier code. Start again to use the
+        current version.
+      </p>
+      <div class="trace-grid">
+        <div id="trace-lines" role="group" aria-label="Pick a line"></div>
+        <div>
+          <label for="trace-columns">Variables, separated by commas</label>
+          <input id="trace-columns" maxlength="400" placeholder="i, total" autocomplete="off" />
+          <form id="trace-form">
+            <div id="trace-values"></div>
+            <label for="trace-output">Output for this step</label>
+            <input id="trace-output" maxlength="160" autocomplete="off" />
+            <div class="smart-row">
+              <button type="submit" class="primary" id="trace-add">Record step</button>
+              <button type="button" id="trace-undo">Undo step</button>
+            </div>
+          </form>
+        </div>
+      </div>
+      <p id="trace-message" role="status"></p>
+      <div id="trace-scroll" tabindex="0" role="region" aria-label="Recorded steps">
+        <table>
+          <thead id="trace-head"></thead>
+          <tbody id="trace-body"></tbody>
+        </table>
+      </div>
+      <div class="smart-row">
+        <small>Kept in this tab until you close it or reload.</small>
+        <button id="trace-copy">Copy for spreadsheet</button>
+        <button id="trace-save">Export Markdown…</button>
+      </div>
     </dialog>
     <dialog id="draft-dialog" aria-labelledby="draft-title">
       <img src="mark.png" alt="" width="56" height="56" />

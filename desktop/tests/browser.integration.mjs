@@ -763,3 +763,51 @@ test("the native menu opens preferences and checks the public release only on re
   ]);
   await page.close();
 });
+
+test("trace table follows the selected line and keeps its own snapshot per tab", async () => {
+  const page = await browser.newPage();
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: (text) => {
+          window.copiedTrace = text;
+        },
+      },
+    });
+  });
+  await page.goto(pathToFileURL(documentPath).href);
+  await page.locator("#source").fill("total ← 0\nINPUT x\ntotal ← total + x\nOUTPUT total");
+  await command(page, "trace");
+  assert.equal(await page.locator("#trace-columns").inputValue(), "total, x");
+  const values = page.locator("#trace-values input");
+  await values.first().fill("0");
+  await page.locator("#trace-add").click();
+  await values.last().fill("4");
+  await page.locator("#trace-add").click();
+  await page.locator("#trace-undo").click();
+  assert.equal(await values.last().inputValue(), "4");
+  await page.locator("#trace-add").click();
+  await page.locator("#trace-lines button").last().click();
+  await page.locator("#trace-output").fill("4");
+  await page.locator("#trace-add").click();
+  await page.locator("#trace-copy").click();
+  assert.match(await page.evaluate(() => window.copiedTrace), /3\t4\t0\t4\t4/);
+  const pending = page.waitForEvent("download");
+  await page.locator("#trace-save").click();
+  const downloaded = await pending;
+  assert.equal(downloaded.suggestedFilename(), "Trace.md");
+  assert.match(await readFile(await downloaded.path(), "utf8"), /\| 3 \| 4 \| 0 \| 4 \| 4 \|/);
+  await page.locator("#trace-done").click();
+  await page.locator("#source").fill("OUTPUT 9");
+  await command(page, "tools");
+  await page.locator("#smart-trace").click();
+  assert(await page.locator("#trace-stale").isVisible());
+  assert.equal(await page.locator("#trace-body tr").count(), 3);
+  await page.keyboard.press("Escape");
+  await command(page, "tabs");
+  await page.locator("#source").fill("INPUT other");
+  await command(page, "trace");
+  assert.equal(await page.locator("#trace-columns").inputValue(), "other");
+  assert.equal(await page.locator("#trace-body tr").count(), 0);
+  await page.close();
+});

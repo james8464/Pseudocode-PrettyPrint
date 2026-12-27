@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added a manual trace table with variable suggestions, repeatable steps and spreadsheet and Markdown exports.
+
 ## 3.0.0
 
 - Replaced the preview cutoff with background, incremental highlighting and visible syntax blocks.

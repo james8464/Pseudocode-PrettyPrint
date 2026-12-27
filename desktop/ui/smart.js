@@ -2,7 +2,7 @@ import { dialects } from "./dialects.js";
 import { readLocal, writeLocal, sourceLimit } from "./workspace.js";
 
 // keep offsets intact while checking code around strings and comments
-function* smartLines(text) {
+export function* smartLines(text) {
   let inComment = false;
   let line = 0;
   let offset = 0;
@@ -329,7 +329,7 @@ ENDWHILE
 OUTPUT a`,
 };
 
-export function setupSmart({ source, get, applyDialect, baseDialect, status }) {
+export function setupSmart({ source, get, applyDialect, baseDialect, status, trace }) {
   const tools = document.createElement("dialog");
   tools.id = "smart-tools";
   tools.setAttribute("aria-labelledby", "smart-heading");
@@ -352,6 +352,7 @@ export function setupSmart({ source, get, applyDialect, baseDialect, status }) {
  <div class="smart-row"><label><input id="smart-syntax" type="checkbox"> Blocks and quotes</label><label><input id="smart-variables" type="checkbox"> Variable hints</label><button id="smart-check">Check</button></div>
  <p>Variable hints use a single document scope. Declaration checks apply to Cambridge.</p>
  <div id="smart-results" aria-live="polite"></div></fieldset>
+ <div class="smart-row"><button id="smart-trace">Trace table…</button></div>
  <fieldset><legend>Algorithm templates</legend><div class="smart-row">
  <select id="smart-template" aria-label="Algorithm"></select><button id="smart-insert">Insert at cursor</button></div>
  <p>Cambridge examples. Search and sort assume an existing array named items.</p></fieldset>`;
@@ -544,6 +545,10 @@ export function setupSmart({ source, get, applyDialect, baseDialect, status }) {
     tools.showModal();
   }
   click("done", () => tools.close());
+  click("trace", () => {
+    tools.close();
+    trace();
+  });
 
   const query = control("query");
   const replacement = control("replacement");
@@ -644,5 +649,5 @@ export function setupSmart({ source, get, applyDialect, baseDialect, status }) {
       find();
     }
   });
-  return { open, find, detect, check };
+  return { open, find, detect, check, trace };
 }

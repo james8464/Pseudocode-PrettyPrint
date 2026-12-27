@@ -2,6 +2,7 @@ import { setupImages } from "./image-options.js";
 import { documentOutput, printDocument } from "./documents.js";
 import { setupShell } from "./shell.js";
 import { setupTabs, rememberFile } from "./tabs.js";
+import { setupTrace } from "./trace.js";
 import { setupSmart } from "./smart.js";
 import { readPreferences } from "./preferences.js";
 import { appendRuns, largePreview, linkScrolling, syncEnabled, syncPosition } from "./large.js";
@@ -576,7 +577,8 @@ function printCurrent() {
   return printDocument(runs, currentTheme(), readPreferences().margin);
 }
 
-const smart = setupSmart({ source, get, applyDialect, baseDialect, status });
+const trace = setupTrace({ source, get, tabs, saveOutput });
+const smart = setupSmart({ source, get, applyDialect, baseDialect, status, trace });
 const images = setupImages({ get, outputRuns, currentTheme, status, saveOutput });
 setupShell({
   get,

@@ -2,7 +2,7 @@
 
 Paste pseudocode into PrettyPrint, choose the convention your course uses and copy the highlighted result into a report. You can also open a text file and export your work offline.
 
-[Editing tools](#edit-and-check-code) · [Colours and fonts](#choose-colours-and-fonts) · [Sharing](#share-your-work)
+[Editing tools](#edit-and-check-code) · [Trace a loop](#trace-a-loop) · [Colours and fonts](#choose-colours-and-fonts) · [Sharing](#share-your-work)
 
 ## Install or open
 
@@ -33,6 +33,35 @@ Conversion only changes supported assignments and output statements. Review the 
 For custom keywords, select a base convention, open **Rules…**, name the set and enter identifiers next to each role. Match spelling and capitalisation exactly. Select **Save rules**. Use **Import…** and **Export…** to share rule files.
 
 ![Custom highlighting rules for a class](docs/screenshots/rules.png)
+
+## Trace a loop
+
+I find it quite easy to lose track of what changes on the second pass through a loop. In the source build, open **••• → Trace table** to work it out by hand. Try this small example.
+
+```text
+total ← 0
+FOR i ← 1 TO 2
+    total ← total + i
+NEXT i
+OUTPUT total
+```
+
+PrettyPrint suggests `total` and `i`. You can change the column names before recording the first step. Enter `0` for `total` and press Enter. On line 2, enter `1` for `i` and leave `total` blank to carry it forward. Click a line to repeat it or skip a branch.
+
+Here’s my table if I record just the changes and the output.
+
+| Step | Line | total | i | Output |
+| ---- | ---- | ----- | - | ------ |
+| 1 | 1 | 0 | | |
+| 2 | 2 | 0 | 1 | |
+| 3 | 3 | 1 | 1 | |
+| 4 | 4 | 1 | 2 | |
+| 5 | 3 | 3 | 2 | |
+| 6 | 5 | 3 | 2 | 3 |
+
+**Undo step** puts the values back in the form. **Copy for spreadsheet** and **Export Markdown** save your work outside the editor. Each tab keeps its own table until you close it or reload. If you edit the source, you can still export the earlier trace before starting again.
+
+This is a manual exercise. You decide which line runs and what the values should be. The table accepts ten variables, 250 steps and examples up to 400 code lines or 48,000 characters. To try it from this checkout, run `node desktop/scripts/build-browser.mjs PrettyPrint.html` and open the file.
 
 ## Choose colours and fonts
 
