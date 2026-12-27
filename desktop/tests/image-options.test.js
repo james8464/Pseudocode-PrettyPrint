@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { imageSettings, pngPages, renderPng, renderSvg } from "../ui/image.js";
+import { imageSettings, pngPages, previewImage, renderPng, renderSvg } from "../ui/image.js";
 import { presets } from "../ui/themes.js";
 
-function stubCanvas(t) {
+function stubCanvas(t, measured = []) {
   const output = [];
   globalThis.document = {
     createElement() {
@@ -12,6 +12,7 @@ function stubCanvas(t) {
         getContext() {
           return {
             measureText(part) {
+              measured.push(part);
               return { width: part.length * 7 };
             },
             fillText(part) {
@@ -38,6 +39,61 @@ test("image settings discard malformed colours and constrain sizes", () => {
     imageSettings(),
   );
   assert.equal(imageSettings({ padding: 0 }).padding, 0);
+  for (const linesPerPage of [0, -1, 1.5, 1000, "10"]) {
+    assert.equal(imageSettings({ linesPerPage }).linesPerPage, null);
+  }
+});
+
+test("SVG checks the theme and falls back to plain text for unknown roles", (t) => {
+  stubCanvas(t);
+  const theme = {
+    ...presets[0],
+    size: '12" extra="',
+    background: 'invalid" extra="',
+    colours: { plain: 'invalid" extra="' },
+  };
+  const svg = renderSvg([{ role: "constructor", text: "hi" }], theme, { title: "A & B" });
+  assert.doesNotMatch(svg, /extra=|undefined|NaN|function Object/);
+  assert.ok(svg.includes('fill="' + presets[0].colours.plain + '"'));
+  assert.match(svg, /<title>A &amp; B<\/title>/);
+});
+
+test("an impossible PNG archive fails before the first page is drawn", async (t) => {
+  const output = stubCanvas(t);
+  const runs = [{ role: "plain", text: "a\n".repeat(500) }];
+  const pages = pngPages(runs, presets[0], { linesPerPage: 1 });
+  await assert.rejects(pages.next(), /Too many images/);
+  assert.equal(output.length, 0);
+});
+
+test("the preview stops measuring once it detects a second page", (t) => {
+  const measured = [];
+  stubCanvas(t, measured);
+  const runs = [{ role: "plain", text: "a\nb\nc\nd\ne" }];
+  const preview = previewImage(runs, presets[0], { linesPerPage: 2 });
+  assert.equal(preview.multiple, true);
+  assert.ok(measured.includes("b"));
+  assert.ok(!measured.includes("d"));
+});
+
+test("a PNG line limit splits files but preserves the clipboard and SVG", async (t) => {
+  const output = stubCanvas(t);
+  const options = imageSettings({ linesPerPage: 2, numbers: true });
+  const runs = [{ role: "plain", text: "a\nb\n\nd\ne" }];
+  const theme = presets[0];
+  const preview = previewImage(runs, theme, options);
+  assert.equal(preview.multiple, true);
+  const pages = await Array.fromAsync(pngPages(runs, theme, options));
+  assert.equal(pages.length, 3);
+  assert.equal(preview.canvas.height, output[0].height);
+  assert.deepEqual(output.map((page) => page.text), [
+    ["1", "a", "2", "b"],
+    ["3", "4", "d"],
+    ["5", "e"],
+  ]);
+  await renderPng(runs, theme, options);
+  assert.deepEqual(output[3].text, output.slice(0, 3).flatMap((page) => page.text));
+  assert.match(renderSvg(runs, theme, options), />e<\/text>/);
 });
 
 test("SVG shares typography and escapes user titles and content", (t) => {

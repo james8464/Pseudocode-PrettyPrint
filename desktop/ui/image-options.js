@@ -1,4 +1,11 @@
-import { imageSettings, setImageSettings, previewImage, renderSvg, pngPages } from "./image.js";
+import {
+  imageSettings,
+  setImageSettings,
+  previewImage,
+  renderSvg,
+  pngPages,
+  maxLinesPerPng,
+} from "./image.js";
 import { readLocal, writeLocal } from "./workspace.js";
 import { zipFiles } from "./documents.js";
 
@@ -39,7 +46,8 @@ export function setupImages({ get, outputRuns, currentTheme, status, saveOutput 
         <label>End colour<input name="end" type="color"></label>
         <label>Padding (px)<input name="padding" type="number" min="0" max="96" placeholder="Automatic"></label>
         <label>Corner radius (px)<input name="radius" type="number" required min="0" max="64"></label>
-        <label class="image-title">Title<input name="title" type="text" maxlength="60" placeholder="Optional"></label>
+        <label>Title<input name="title" type="text" maxlength="60" placeholder="Optional"></label>
+        <label>Lines per PNG<input name="linesPerPage" type="number" min="1" max="${maxLinesPerPng}" placeholder="Automatic"></label>
         <label class="image-check"><input name="frame" type="checkbox"> Window frame</label>
         <label class="image-check"><input name="numbers" type="checkbox"> Line numbers</label>
       </div>
@@ -61,6 +69,7 @@ export function setupImages({ get, outputRuns, currentTheme, status, saveOutput 
       padding: controls.padding.valueAsNumber,
       radius: controls.radius.valueAsNumber,
       scale: Number(controls.scale.value),
+      linesPerPage: controls.linesPerPage.valueAsNumber,
       title: controls.title.value,
       background: controls.background.value,
       start: controls.start.value,
@@ -70,9 +79,18 @@ export function setupImages({ get, outputRuns, currentTheme, status, saveOutput 
     });
   }
 
+  function clearPreview() {
+    const canvas = stage.querySelector("canvas");
+    if (canvas) {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+    stage.replaceChildren();
+  }
+
   function showPreview() {
     clearTimeout(timer);
-    stage.replaceChildren();
+    clearPreview();
     if (!snapshot.length) {
       caption.textContent = "Enter pseudocode to preview your image.";
       return;
@@ -122,7 +140,7 @@ export function setupImages({ get, outputRuns, currentTheme, status, saveOutput 
   dialog.addEventListener("close", () => {
     clearTimeout(timer);
     snapshot = [];
-    stage.replaceChildren();
+    clearPreview();
   });
 
   function open() {
@@ -131,9 +149,8 @@ export function setupImages({ get, outputRuns, currentTheme, status, saveOutput 
     dialog.showModal();
   }
 
-  async function exportImage(kind, base = "Pseudocode") {
+  async function exportImage(kind, base = "Pseudocode", runs = outputRuns()) {
     if (exporting) return;
-    const runs = outputRuns();
     if (!runs.length) return;
     const theme = currentTheme();
     exporting = true;
@@ -153,7 +170,7 @@ export function setupImages({ get, outputRuns, currentTheme, status, saveOutput 
         const index = files.length + 1;
         bytes += image.size;
         // bound the archive before base64 encoding on the desktop
-        if (bytes > 32_000_000 || index > 500) {
+        if (bytes > 32_000_000) {
           throw new Error("Too many images. Reduce the PNG scale or export a text document.");
         }
         status("Rendering image " + index + "…");

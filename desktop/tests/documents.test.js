@@ -28,6 +28,21 @@ test("LaTeX keeps styles but escapes commands, comments and caret notation", () 
   assert.ok(tex.includes("α"));
 });
 
+test("DOCX and LaTeX honour Unicode tab stops and CRLF across style changes", async () => {
+  const mixed = [
+    { role: "plain", text: "a\r" },
+    { role: "string", text: "\n😀" },
+    { role: "plain", text: "\tb" },
+  ];
+  const style = { ...theme, tab: 4 };
+  const xml = await documentOutput("docx", mixed, style).text();
+  assert.equal(xml.match(/<w:p>/g).length, 2);
+  assert.match(xml, />   b<\/w:t>/);
+  const tex = documentOutput("tex", mixed, style);
+  assert.equal(tex.match(/\\par\\strut/g).length, 1);
+  assert.ok(tex.includes("\\ ".repeat(3) + "b"));
+});
+
 test("DOCX packages editable styled text and escapes XML", async () => {
   const file = documentOutput("docx", runs, theme);
   assert.match(file.type, /wordprocessingml/);

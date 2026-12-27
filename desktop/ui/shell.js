@@ -25,6 +25,9 @@ export function setupShell({
   smart,
   images,
   print,
+  goToLine,
+  exportSelection,
+  copyReport,
 }) {
   const palette = get("palette-dialog");
   const query = get("query");
@@ -110,6 +113,7 @@ export function setupShell({
   const actions = [
     ["tools", "Editing tools and templates", smart.open],
     ["find", "Find and replace", smart.find, "F"],
+    ["go-to-line", "Go to line or select range…", goToLine, "G"],
     ["check", "Check pseudocode", smart.check],
     ["trace", "Trace table", smart.trace],
     [
@@ -134,7 +138,9 @@ export function setupShell({
     ["open", "Open file…", () => get("open").click(), "O"],
     ["save", "Save source…", () => get("save").click(), "S"],
     ["export", "Export document…", () => get("export").click(), "E"],
-    ["copy", "Copy document", () => get("copy").click(), "Shift+C"],
+    ["export-selection", "Export selection…", exportSelection, "Shift+E"],
+    ["copy", "Copy for report", copyReport, "Shift+C"],
+    ["copy-document", "Copy document in chosen format", () => get("copy").click()],
     ["print", "Print or save PDF…", print, "P"],
     ["zoom-in", "Zoom in", () => zoom(10), "+"],
     ["zoom-out", "Zoom out", () => zoom(-10), "-"],
@@ -246,13 +252,18 @@ export function setupShell({
       focus();
       return;
     }
-    if (!event.metaKey && !event.ctrlKey) return;
+    if (event.altKey || (!event.metaKey && !event.ctrlKey)) return;
     if (event.key === "Tab") {
       event.preventDefault();
       tabs.next(event.shiftKey ? -1 : 1);
       return;
     }
     const id = {
+      o: "open",
+      s: "save",
+      e: event.shiftKey ? "export-selection" : "export",
+      c: event.shiftKey ? "copy" : undefined,
+      g: "go-to-line",
       k: "commands",
       t: "tabs",
       p: "print",

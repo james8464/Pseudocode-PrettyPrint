@@ -82,7 +82,7 @@ export function traceText(sheet, markdown) {
   return rows.join("\n") + "\n";
 }
 
-export function setupTrace({ source, get, tabs, saveOutput }) {
+export function setupTrace({ source, get, tabs, saveOutput, copyText }) {
   const sheets = new WeakMap();
   const node = (id) => get("trace-" + id);
   const dialog = get("trace");
@@ -225,7 +225,7 @@ export function setupTrace({ source, get, tabs, saveOutput }) {
   };
   node("copy").onclick = async () => {
     try {
-      await navigator.clipboard.writeText(traceText(sheet, false));
+      await copyText(traceText(sheet, false));
       message("Copied the table. Paste it into your spreadsheet.");
     } catch {
       message("Couldn’t access the clipboard. Try exporting Markdown.");

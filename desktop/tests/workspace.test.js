@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { cleanRules, decodeRuleFile, parseRules, readableRules } from "../ui/dialects.js";
-import { loadDraft, loadSettings, saveDraft, saveSettings, sourceLimit } from "../ui/workspace.js";
+import {
+  loadDrafts,
+  discardDraft,
+  loadSettings,
+  saveDraft,
+  saveSettings,
+  sourceLimit,
+} from "../ui/workspace.js";
 import { format } from "../ui/format.js";
 
 test("round trips editable rules and accepts only supported roles", () => {
@@ -19,6 +26,10 @@ test("round trips editable rules and accepts only supported roles", () => {
 test("keeps drafts and reusable rules local and tolerates damaged preferences", () => {
   const values = new Map();
   globalThis.localStorage = {
+    get length() {
+      return values.size;
+    },
+    key: (index) => [...values.keys()][index],
     getItem: (key) => values.get(key) ?? null,
     setItem: (key, value) => values.set(key, value),
     removeItem: (key) => values.delete(key),
@@ -29,17 +40,36 @@ test("keeps drafts and reusable rules local and tolerates damaged preferences", 
   };
   const draft = { name: "sample.txt", text: "WRITE something", dialect: settings.dialect };
   assert(saveSettings(settings));
-  assert(saveDraft(draft));
+  values.set("prettyprint.draft.v1", JSON.stringify(draft));
   assert.deepEqual(loadSettings(), settings);
-  assert.deepEqual(loadDraft(), draft);
-  assert(!saveDraft({ ...draft, text: "a".repeat(sourceLimit + 1) }));
-  assert.deepEqual(loadDraft(), draft);
+  assert.deepEqual(loadDrafts()[0].draft, draft);
+  assert(!saveDraft("other", { ...draft, text: "a".repeat(sourceLimit + 1) }));
+  assert.deepEqual(loadDrafts()[0].draft, draft);
   values.set("prettyprint.settings.v1", "{");
   assert.equal(loadSettings().dialect, "cambridge");
   values.set("prettyprint.settings.v1", '{"dialect":{"toString":null,"valueOf":null}}');
   assert.equal(loadSettings().dialect, "cambridge");
-  assert(saveDraft(null));
-  assert.equal(loadDraft(), null);
+  assert(discardDraft(loadDrafts()[0]));
+  assert.deepEqual(loadDrafts(), []);
+
+  assert(saveDraft("writer", draft));
+  const original = loadDrafts()[0];
+  assert(saveDraft("writer", { ...draft, text: "OUTPUT 20" }));
+  assert(saveDraft("second", { ...draft, text: "OUTPUT 30" }));
+  assert(discardDraft(original));
+  assert.deepEqual(
+    loadDrafts()
+      .map((item) => item.draft.text)
+      .sort(),
+    ["OUTPUT 20", "OUTPUT 30"],
+  );
+  assert(!saveDraft("second", { ...draft, others: [{ ...draft, name: "../hello" }] }));
+  assert(!saveDraft("second", { ...draft, others: Array(24).fill(draft) }));
+  const full = { ...draft, text: "a".repeat(sourceLimit) };
+  assert(!saveDraft("second", { ...full, others: [full, full] }));
+  assert.equal(loadDrafts().length, 2);
+  values.set("prettyprint.draft.v2.bad", '{"text":"bad","dialect":"aqa","name":"","updated":{}}');
+  assert.equal(loadDrafts().length, 2);
 });
 
 test("rule files reject malformed payloads and keep validated classifications", () => {

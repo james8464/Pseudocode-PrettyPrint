@@ -105,35 +105,37 @@ function* tokenize(source, useFlexibleSyntax) {
   }
 }
 
-function declaredNames(source, declarations, useFlexibleSyntax) {
-  const known = new Set();
-  if (declarations.size === 0) {
-    return known;
+function scanDeclarations(source, declarations, useFlexibleSyntax, incoming = false) {
+  const names = new Set();
+  if (!declarations.size) {
+    return { names, incoming, expectingName: false };
   }
 
-  // skip the extra pass for snippets with no forward declarations
-  const upperSource = source.toUpperCase();
-  if (!Array.from(declarations).some((word) => upperSource.includes(word))) {
-    return known;
+  // a declaration on an earlier line may still be waiting for its name
+  if (!incoming) {
+    const upperSource = source.toUpperCase();
+    if (!Array.from(declarations).some((word) => upperSource.includes(word))) {
+      return { names, incoming, expectingName: false };
+    }
   }
 
-  let expectingName = false;
+  let expectingName = incoming;
   for (const token of tokenize(source, useFlexibleSyntax)) {
     if (token.kind === "space") {
       continue;
     }
     if (expectingName && token.kind === "word") {
-      known.add(token.upper);
+      names.add(token.upper);
     }
     expectingName = declarations.has(token.upper);
   }
-  return known;
+  return { names, incoming, expectingName };
 }
 
 export function format(source, classes = null, dialect = "cambridge", names, visit) {
   const preset = isDialect(dialect) ? dialects[dialect] : dialects.cambridge;
   const useFlexibleSyntax = classes !== null || dialect !== "cambridge";
-  const known = names ?? declaredNames(source, preset.declarations, useFlexibleSyntax);
+  const known = names ?? scanDeclarations(source, preset.declarations, useFlexibleSyntax).names;
   const openingParen = /\s*\(/y;
   const runs = [];
   let previous;
@@ -222,35 +224,71 @@ function encodeBlock(text, rules, dialect, names) {
 
 export function createHighlighter() {
   let cache = new Map();
+  let declarationCache = new Map();
+  let previousNames = new Set();
   let context;
 
   return function highlight(source, rules, dialect) {
-    const preset = dialects[dialect] ?? dialects.cambridge;
+    const preset = isDialect(dialect) ? dialects[dialect] : dialects.cambridge;
     const flexibleSyntax = rules !== null || dialect !== "cambridge";
-    const names = declaredNames(source, preset.declarations, flexibleSyntax);
-    const signature = JSON.stringify([dialect, rules, [...names]]);
+    const signature = JSON.stringify([dialect, rules]);
     if (context !== signature) {
       cache.clear();
+      declarationCache.clear();
       context = signature;
     }
 
     // block comments and calls split across lines can affect the neighbouring block
     // keep the full scanner for those documents so exports and previews agree
     if ((flexibleSyntax && source.includes("/*")) || /\n[^\S\n]*\(/u.test(source)) {
-      return { ...encodeBlock(source, rules, dialect, names), scanned: source.length };
+      cache.clear();
+      declarationCache.clear();
+      previousNames.clear();
+      return {
+        ...encodeBlock(source, rules, dialect),
+        scanned: source.length,
+        declarationScanned: source.length,
+      };
     }
 
-    const codes = new Uint8Array(source.length);
-    const next = new Map();
-    let scanned = 0;
+    // discover forward references before assigning colours to any block
+    const blocks = [];
+    const names = new Set();
+    const declarations = new Map();
+    let expectingName = false;
+    let declarationScanned = 0;
     let start = 0;
-    let warnings = 0;
-    let firstWarning;
-
     while (start < source.length) {
       const newline = source.indexOf("\n", start + 2048);
       const end = newline < 0 ? source.length : newline + 1;
       const text = source.slice(start, end);
+      let entry = declarations.get(text) ?? declarationCache.get(text);
+      if (entry?.incoming !== expectingName) {
+        entry = scanDeclarations(text, preset.declarations, flexibleSyntax, expectingName);
+        declarationScanned += text.length;
+      }
+      declarations.set(text, entry);
+      for (const name of entry.names) {
+        names.add(name);
+      }
+      expectingName = entry.expectingName;
+      blocks.push({ start, text });
+      start = end;
+    }
+    declarationCache = declarations;
+
+    // adding or removing a name can change references anywhere in the document
+    if (names.size !== previousNames.size || [...names].some((name) => !previousNames.has(name))) {
+      cache.clear();
+    }
+    previousNames = names;
+
+    const codes = new Uint8Array(source.length);
+    const next = new Map();
+    let scanned = 0;
+    let warnings = 0;
+    let firstWarning;
+    for (const { text, start } of blocks) {
       let block = next.get(text) ?? cache.get(text);
       if (!block) {
         block = encodeBlock(text, rules, dialect, names);
@@ -263,11 +301,10 @@ export function createHighlighter() {
         const before = source.slice(0, start).match(/\r\n?|\n/g)?.length ?? 0;
         firstWarning = block.firstWarning.replace(/\d+$/, (line) => String(before + Number(line)));
       }
-      start = end;
     }
     // only retain blocks that still belong to this document
     cache = next;
-    return { codes, warnings, firstWarning, scanned };
+    return { codes, warnings, firstWarning, scanned, declarationScanned };
   };
 }
 

@@ -91,9 +91,32 @@ function markdownDocument(runs) {
 
 function* documentFragments(runs, theme) {
   let column = 0;
+  let afterReturn = false;
+
+  function advance(text) {
+    column += text.length;
+    // a surrogate pair counts as one column, just as in the html writer
+    if (/[\ud800-\udbff]/.test(text)) {
+      for (const _ of text.matchAll(/[\ud800-\udbff][\udc00-\udfff]/g)) {
+        column--;
+      }
+    }
+    return text;
+  }
+
   for (const run of runs) {
+    if (!run.text) {
+      continue;
+    }
     const role = Object.hasOwn(theme.colours, run.role) ? run.role : "plain";
-    const text = run.text.replace(/\r\n?|\n|\t|[^\r\n\t]+/g, (part) => {
+    // a style change can fall between the two halves of a windows newline
+    let text = afterReturn && run.text.startsWith("\n") ? run.text.slice(1) : run.text;
+    afterReturn = run.text.endsWith("\r");
+    if (!/[\r\n\t]/.test(text)) {
+      yield { role, text: advance(text) };
+      continue;
+    }
+    text = text.replace(/\r\n?|\n|\t|[^\r\n\t]+/g, (part) => {
       if (part === "\t") {
         const spaces = theme.tab - (column % theme.tab);
         column += spaces;
@@ -103,8 +126,7 @@ function* documentFragments(runs, theme) {
         column = 0;
         return "\n";
       }
-      column += part.length;
-      return part;
+      return advance(part);
     });
     yield { role, text };
   }

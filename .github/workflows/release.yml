@@ -182,6 +182,7 @@ jobs:
     concurrency:
       group: desktop-release-${{ needs.prepare.outputs.release_tag }}
     permissions:
+      actions: read
       contents: write
     runs-on: ubuntu-latest
     steps:
@@ -198,6 +199,18 @@ jobs:
           merge-multiple: true
 
       - run: node desktop/scripts/build-browser.mjs dist/PrettyPrint.html
+
+      - name: Require passing CI for this commit
+        timeout-minutes: 15
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --event push --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [[ -z "$run" ]]; then
+            echo "::error::No CI run found for $GITHUB_SHA."
+            exit 1
+          fi
+          gh run watch "$run" --exit-status --interval 20
 
       - name: Publish downloads
         env:

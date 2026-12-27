@@ -1,8 +1,14 @@
 # Changelog
 
-## Unreleased
+## 3.1.0
 
 - Added a manual trace table with variable suggestions, repeatable steps and spreadsheet and Markdown exports.
+- Added a line and range picker, selection exports and a dedicated command for copying styled text into reports.
+- Added configurable page lengths for PNG exports and improved Word and LaTeX spacing.
+- Separated draft recovery by window and kept support for drafts from 3.0.
+- Reused declaration analysis across edits, decoded only the selected spans in highlighted large files and released idle formatter workers.
+- Restricted browser scripts, separated desktop window permissions and tightened file, clipboard and SVG validation.
+- Moved desktop file operations and image decoding off the asynchronous executor and updated native dependencies.
 
 ## 3.0.0
 

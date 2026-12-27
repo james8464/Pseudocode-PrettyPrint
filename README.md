@@ -18,13 +18,19 @@ Paste pseudocode on the left, drag in a UTF-8 text file or click the folder icon
 
 Choose **Source**, **Split** or **Preview** to change the layout. Drag the divider to resize. Double-click to reset, or focus it with Tab and use the arrow keys and Enter. Turn on **Wrap lines** for long lines.
 
-Select part of the source and use **Copy Selection** for an excerpt. To save the original source, press **⌘S** on Mac or **Ctrl+S** on Windows.
+For a report, select an excerpt or leave the selection empty for the whole document. Press **⇧⌘C** on Mac or **Ctrl+Shift+C** on Windows to **Copy for report**. This always copies styled text and leaves your chosen copy format in place.
+
+To save the original source, press **⌘S** on Mac or **Ctrl+S** on Windows.
 
 ## Edit and check code
 
 Click **•••** beside Save or press **⌘K** on Mac or **Ctrl+K** on Windows. Search for a command, then press Enter. Choose **Editing tools and templates** for indentation, block completion, keyword capitalisation, examples and checks. Use **⌘F** or **Ctrl+F** to find and replace.
 
 ![Editing tools with optional typing assistance, dialect detection and checks](docs/screenshots/tools.png)
+
+Click the line and column display or press **⌘G** or **Ctrl+G** to jump to a line. Enter a range such as `15-32` to select those lines. Choose **Copy Selection** to copy in the current format, or press **⇧⌘E** or **Ctrl+Shift+E** to **Export selection**.
+
+![Selecting lines 4 through 9 in the Go to line dialog](docs/screenshots/lines.png)
 
 Choose Cambridge, OCR, AQA, AP CSP, IB or Structured English manually, or turn on automatic detection. Detection runs locally. Selecting a convention yourself turns detection off.
 
@@ -36,7 +42,7 @@ For custom keywords, select a base convention, open **Rules…**, name the set a
 
 ## Trace a loop
 
-I find it quite easy to lose track of what changes on the second pass through a loop. In the source build, open **••• → Trace table** to work it out by hand. Try this small example.
+To follow a loop one step at a time, open **••• → Trace table** and try this example.
 
 ```text
 total ← 0
@@ -48,7 +54,7 @@ OUTPUT total
 
 PrettyPrint suggests `total` and `i`. You can change the column names before recording the first step. Enter `0` for `total` and press Enter. On line 2, enter `1` for `i` and leave `total` blank to carry it forward. Click a line to repeat it or skip a branch.
 
-Here’s my table if I record just the changes and the output.
+The table below records the changes and the final output.
 
 | Step | Line | total | i | Output |
 | ---- | ---- | ----- | - | ------ |
@@ -61,7 +67,7 @@ Here’s my table if I record just the changes and the output.
 
 **Undo step** puts the values back in the form. **Copy for spreadsheet** and **Export Markdown** save your work outside the editor. Each tab keeps its own table until you close it or reload. If you edit the source, you can still export the earlier trace before starting again.
 
-This is a manual exercise. You decide which line runs and what the values should be. The table accepts ten variables, 250 steps and examples up to 400 code lines or 48,000 characters. To try it from this checkout, run `node desktop/scripts/build-browser.mjs PrettyPrint.html` and open the file.
+This is a manual exercise. You decide which line runs and what the values should be. The table accepts ten variables, 250 steps and examples up to 400 code lines or 48,000 characters.
 
 ## Choose colours and fonts
 
@@ -84,17 +90,17 @@ Use the arrows beside **Copy** and **Export** to choose formats independently. C
 | Web pages | Export HTML or copy HTML code |
 | Notes and typesetting | Export Markdown, plain text or LaTeX for XeLaTeX or LuaLaTeX |
 
-If your document shows RTF commands, you copied **RTF code**. Choose **Copy Formatted** and paste again with formatting enabled. If the browser blocks clipboard access, export a file instead.
+If your document shows RTF commands, you copied **RTF code**. Choose **••• → Copy for report** and paste again with formatting enabled. If the browser blocks clipboard access, export a file instead.
 
 Use the [clipboard example](docs/clipboard-checks.md) to check that indentation, blank lines and symbols survive the paste.
 
-Open **••• → Image settings and preview** to choose a background, frame, title, padding, corner radius, scale and line numbers. Select **Apply**, then export. Long PNG exports split into a ZIP of numbered pages. For very long files, use smaller selections or a document format.
+Open **••• → Image settings and preview** to choose a background, frame, title, padding, corner radius, scale and line numbers. Select **Apply**, then export. Set **Lines per PNG** to split a long example across slides, or leave it blank for automatic sizing. Multiple pages download as a ZIP of numbered images. For very long files, use smaller selections or a document format.
 
 ![Image preview with a gradient, title, window frame and numbered lines](docs/screenshots/images.png)
 
 ## Manage documents and settings
 
-Open **••• → New tab** or drop multiple files into the editor. Open files up to 2 MB. If you see a recovery prompt, choose **Restore** to reopen unsaved tabs or **Discard draft** to start fresh. Save important work to a file before closing.
+Open **••• → New tab** or drop multiple files into the editor. Open files up to 2 MB. Each window saves its own draft on this device. If you see a recovery prompt, select the draft you want and choose **Restore** to reopen its tabs. **New document** keeps the draft for later. **Discard draft** deletes the selected copy. Save important work to a file before closing.
 
 ![Restore unsaved work prompt](docs/screenshots/restore.png)
 

@@ -1,8 +1,11 @@
-import { roleStyle } from "./themes.js";
+import { normalizeTheme, roleStyle } from "./themes.js";
 
 // keep these limits in step with the desktop clipboard decoder
 const pngMaxPixels = 8_000_000;
 const pngMaxSide = 8192;
+// even at 1× the smallest supported line height is 10 px
+export const maxLinesPerPng = Math.floor(pngMaxSide / 10);
+const maxPngPages = 500;
 const pngTooLarge =
   "Too much code for one image. Use Export PNG for multiple images or Copy Selection.";
 let activeImageSettings = imageSettings();
@@ -24,6 +27,7 @@ export function imageSettings(value = {}) {
     padding: number(value?.padding, 96, null),
     radius: number(value?.radius, 64, 0),
     scale: number(value?.scale, 3, 0),
+    linesPerPage: number(value?.linesPerPage, maxLinesPerPng, null) || null,
     background: ["solid", "transparent", "gradient"].includes(value?.background)
       ? value.background
       : "theme",
@@ -43,6 +47,9 @@ function imageContext() {
 }
 
 function imageFont(theme, role) {
+  if (!Object.hasOwn(theme.colours, role)) {
+    role = "plain";
+  }
   const { bold, italic, underline } = roleStyle(theme, role);
   const family = '"' + theme.font + '", Menlo, Consolas, monospace';
   const font =
@@ -50,18 +57,35 @@ function imageFont(theme, role) {
   return { font, family, bold, italic, underline, colour: theme.colours[role] };
 }
 
+function countImageLines(runs, limit) {
+  let count = 1;
+  let afterReturn = false;
+  for (const { text } of runs) {
+    if (!text) {
+      continue;
+    }
+    if (afterReturn && text.startsWith("\n")) {
+      count--;
+    }
+    for (const _ of text.matchAll(/\r\n|[\r\n]/g)) {
+      count++;
+      if (count > limit) {
+        throw new Error("Too many images. Use more lines per PNG or export a smaller selection.");
+      }
+    }
+    afterReturn = text.endsWith("\r");
+  }
+  return count;
+}
+
 // measure one line at a time so long exports don't need a document-sized canvas
-function* imageLines(context, runs, theme, options, vector) {
+function* imageLines(context, runs, theme, numberedLines, vector) {
   const plain = imageFont(theme, "plain");
   context.font = plain.font;
   const tabWidth = context.measureText(" ").width * theme.tab;
   let gutter = 0;
-  if (options.numbers) {
-    let count = 1;
-    for (const run of runs) {
-      for (const _ of run.text.matchAll(/\r\n|[\r\n]/g)) count++;
-    }
-    gutter = context.measureText(String(count)).width + theme.size;
+  if (numberedLines) {
+    gutter = context.measureText(String(numberedLines)).width + theme.size;
   }
   let x = gutter;
   let fragments = [];
@@ -108,7 +132,8 @@ function imageFits(width, height, scale) {
   );
 }
 
-function* imagePages(runs, theme, options, vector = false) {
+function* imagePages(runs, theme, options, format = "preview") {
+  const vector = format === "svg";
   const { context } = imageContext();
   const padding = options.padding ?? Math.ceil(theme.size * 1.5);
   const lineHeight = theme.size * theme.spacing;
@@ -119,15 +144,22 @@ function* imagePages(runs, theme, options, vector = false) {
   const minWidth = Math.max(1, Math.ceil(titleWidth + (options.frame ? 144 : 0)));
   const top = padding + header;
   const scale = options.scale || 1;
+  // catch impossible archives before encoding hundreds of pages
+  const capacity = Math.floor((pngMaxSide / scale - top - padding) / lineHeight);
+  const pageLimit = Math.min(capacity, options.linesPerPage ?? capacity);
+  const limit = format === "png" ? pageLimit * maxPngPages : Infinity;
+  const count = options.numbers || format === "png" ? countImageLines(runs, limit) : 0;
+  const numberedLines = options.numbers ? count : 0;
   let lines = [];
   let first = 1;
   let width = minWidth;
   let height = 0;
 
-  function page() {
+  function page(multiple) {
     const autoScale = imageFits(width, height, 2) ? 2 : 1;
     return {
       lines,
+      multiple,
       width,
       height,
       first,
@@ -140,16 +172,18 @@ function* imagePages(runs, theme, options, vector = false) {
     };
   }
 
-  for (const line of imageLines(context, runs, theme, options, vector)) {
+  for (const line of imageLines(context, runs, theme, numberedLines, vector)) {
     const lineWidth = Math.ceil(line.width + padding * 2);
     const nextHeight = Math.ceil(top + padding + (lines.length + 1) * lineHeight);
-    if (!vector && !imageFits(Math.max(width, lineWidth), nextHeight, scale)) {
-      if (!imageFits(Math.max(minWidth, lineWidth), Math.ceil(top + padding + lineHeight), scale)) {
+    const atLimit = lines.length === options.linesPerPage;
+    if (!vector && (atLimit || !imageFits(Math.max(width, lineWidth), nextHeight, scale))) {
+      const singleHeight = Math.ceil(top + padding + lineHeight);
+      if (!imageFits(Math.max(minWidth, lineWidth), singleHeight, scale)) {
         throw new Error(
           "One line is too wide. Reduce the scale, export SVG or use Copy Selection.",
         );
       }
-      yield page();
+      yield page(true);
       first += lines.length;
       lines = [];
       width = minWidth;
@@ -158,7 +192,7 @@ function* imagePages(runs, theme, options, vector = false) {
     lines.push(line);
     height = Math.ceil(top + padding + lines.length * lineHeight);
   }
-  yield page();
+  yield page(false);
 }
 
 // the vector and raster renderers share coordinates, including tab stops
@@ -259,22 +293,35 @@ async function encodeImagePage(page, theme, options) {
   }
 }
 
-export function previewImage(runs, theme, options) {
-  const pages = imagePages(runs, theme, options);
-  const first = pages.next().value;
-  const multiple = !pages.next().done;
-  return { canvas: drawImagePage(first, theme, options), multiple };
+export function previewImage(runs, theme, options = activeImageSettings) {
+  theme = normalizeTheme(theme);
+  options = imageSettings(options);
+  // the page boundary already tells us if more text follows
+  const first = imagePages(runs, theme, options).next().value;
+  return { canvas: drawImagePage(first, theme, options), multiple: first.multiple };
 }
 
 export async function renderPng(runs, theme, options = activeImageSettings) {
-  const pages = imagePages(runs, theme, options);
-  const first = pages.next().value;
-  if (!pages.next().done) throw new Error(pngTooLarge);
+  theme = normalizeTheme(theme);
+  options = imageSettings(options);
+  // the clipboard takes one image regardless of the file export setting
+  options.linesPerPage = null;
+  const first = imagePages(runs, theme, options).next().value;
+  if (first.multiple) {
+    throw new Error(pngTooLarge);
+  }
   return encodeImagePage(first, theme, options);
 }
 
-export async function* pngPages(runs, theme, options) {
-  for (const page of imagePages(runs, theme, options)) {
+export async function* pngPages(runs, theme, options = activeImageSettings) {
+  theme = normalizeTheme(theme);
+  options = imageSettings(options);
+  let count = 0;
+  for (const page of imagePages(runs, theme, options, "png")) {
+    count++;
+    if (count > maxPngPages || (count === maxPngPages && page.multiple)) {
+      throw new Error("Too many images. Reduce the PNG scale or export a smaller selection.");
+    }
     yield await encodeImagePage(page, theme, options);
   }
 }
@@ -289,12 +336,16 @@ function imageXml(text) {
 }
 
 export function renderSvg(runs, theme, options = activeImageSettings) {
+  theme = normalizeTheme(theme);
   options = imageSettings(options);
-  const page = imagePages(runs, theme, options, true).next().value;
+  const page = imagePages(runs, theme, options, "svg").next().value;
   const { width, height } = page;
   const svg = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
   ];
+  if (options.title) {
+    svg.push("<title>" + imageXml(options.title) + "</title>");
+  }
   if (options.background === "gradient") {
     svg.push(
       `<linearGradient id="wash" x2="100%" y2="100%"><stop stop-color="${options.start}"/><stop offset="1" stop-color="${options.end}"/></linearGradient>`,

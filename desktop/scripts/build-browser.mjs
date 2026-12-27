@@ -53,23 +53,48 @@ async function bundle(entry) {
 
 const worker = await bundle("formatter-worker.js");
 const code = "const workerScript=" + JSON.stringify(worker) + ";\n" + (await bundle("app.js"));
+const script = code.replace(/<\/script/gi, "<\\/script");
 const page = await read("index.html");
 const mark = await readFile(new URL("mark.png", ui));
 const styles = [];
 for (const [, file] of page.matchAll(/<link rel="stylesheet" href="([\w-]+\.css)"\s*\/?>/g)) {
   styles.push(await read(file));
 }
+const stylesheet = styles.join("\n");
+
+// hash the exact text the html parser sees, including normalised windows line endings
+function contentHash(text) {
+  const digest = createHash("sha256").update(text.replace(/\r\n?/g, "\n")).digest("base64");
+  return `'sha256-${digest}'`;
+}
+
+const policy = [
+  "default-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "script-src " + contentHash(script),
+  "style-src " + contentHash(stylesheet),
+  // custom themes and the preview set individual style properties at runtime
+  "style-src-attr 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "worker-src 'self' blob:",
+  "manifest-src 'self'",
+  "connect-src 'self'",
+].join("; ");
+
 const html = page
+  .replace(
+    '<meta charset="utf-8" />',
+    (charset) => charset + `\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />`,
+  )
   .replaceAll("mark.png", "data:image/png;base64," + mark.toString("base64"))
   .replace(/<link rel="stylesheet" href="[\w-]+\.css"\s*\/?>/g, "")
-  .replace("</head>", () => "<style>" + styles.join("\n") + "</style></head>")
+  .replace("</head>", () => "<style>" + stylesheet + "</style></head>")
   .replace(/<script type="module" src="app\.js"><\/script>/, "")
-  .replace(
-    "</body>",
-    () => "<script>" + code.replace(/<\/script/gi, "<\\/script") + "</script>\n</body>",
-  );
-if (!styles.length || html.includes('src="app.js"'))
-  throw new Error("Missing inline editor assets");
+  .replace("</body>", () => "<script>" + script + "</script>\n</body>");
+if (!styles.length || html.includes('src="app.js"') || !html.includes(policy)) {
+  throw new Error("Missing inline editor assets or content security policy");
+}
 await writeFile(output, html);
 
 // the downloaded HTML remains self-contained, only a hosted site needs a worker

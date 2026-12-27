@@ -24,12 +24,16 @@ fn check_document(text: &str) -> Result<(), String> {
     if text.len() > MAX_DOCUMENT_BYTES {
         return Err("The formatted document is too large. Try a smaller selection.".into());
     }
+    // native clipboard formats can stop at the first null character
+    if text.contains('\0') {
+        return Err("Remove null characters before copying or exporting.".into());
+    }
     Ok(())
 }
 
 fn check_rtf(rtf: &str) -> Result<(), String> {
     check_document(rtf)?;
-    if !rtf.starts_with("{\\rtf1") || !rtf.trim_end().ends_with('}') || rtf.contains('\0') {
+    if !rtf.starts_with("{\\rtf1") || !rtf.trim_end().ends_with('}') {
         return Err("Could not read the rich text.".into());
     }
     Ok(())
@@ -124,16 +128,57 @@ impl Export {
     }
 
     pub fn suggested_name(&self, name: String) -> String {
-        // a suggested name should never select a directory on the user's behalf
-        if name.trim_matches([' ', '.']).is_empty()
-            || name.contains(['/', '\\', ':'])
-            || name.chars().any(char::is_control)
-            || name.len() > 255
+        let fallback = || format!("Pseudocode.{}", self.extension);
+        if name.len() > 255
+            || name.starts_with(['.', ' '])
+            || name.chars().any(invalid_filename_char)
         {
-            return format!("Pseudocode.{}", self.extension);
+            return fallback();
+        }
+
+        // keep the displayed extension in sync with the chosen export format
+        let Some((stem, extension)) = name.rsplit_once('.') else {
+            return fallback();
+        };
+        let source = self.extension == "txt"
+            && ["pseudo", "pseudocode", "psc"]
+                .iter()
+                .any(|suffix| extension.eq_ignore_ascii_case(suffix));
+        if !source && !extension.eq_ignore_ascii_case(self.extension) {
+            return fallback();
+        }
+
+        // windows reserves device names even with multiple extensions
+        let device = stem
+            .split('.')
+            .next()
+            .unwrap_or_default()
+            .trim_end()
+            .to_ascii_uppercase();
+        let port = device
+            .strip_prefix("COM")
+            .or_else(|| device.strip_prefix("LPT"));
+        if matches!(
+            device.as_str(),
+            "CON" | "NUL" | "PRN" | "AUX" | "CONIN$" | "CONOUT$"
+        ) || matches!(
+            port,
+            Some("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³")
+        ) {
+            return fallback();
         }
         name
     }
+}
+
+fn invalid_filename_char(character: char) -> bool {
+    // allow non-latin names but avoid invisible overrides that reorder the suffix
+    character.is_control()
+        || matches!(
+            character,
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'
+                | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+        )
 }
 
 fn clipboard() -> Result<ClipboardContext, String> {
@@ -176,6 +221,10 @@ pub async fn copy_text(text: String) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn copy_image(png: String) -> Result<(), String> {
+    crate::run_blocking(move || write_image(png)).await
+}
+
+fn write_image(png: String) -> Result<(), String> {
     let (_, image) = decode_png(png)?;
     let clipboard = clipboard()?;
     clipboard
@@ -258,10 +307,48 @@ mod tests {
     fn file_dialog_uses_a_leaf_name() {
         let export = Export::prepare(String::from("<p>α</p>"), Some("html"), true, false).unwrap();
         assert_eq!(export.bytes, "<p>α</p>".as_bytes());
-        for name in ["..", "dir/document", "C:\\file", "NUL:stream", "a\0b"] {
+        for name in [
+            "..",
+            "dir/document.html",
+            "C:\\file.html",
+            "NUL:stream.html",
+            "a\0b.html",
+            "CON.html",
+            "LPT1.old.html",
+            "com³.html",
+            "aux .html",
+            "a?.html",
+            ".hidden.html",
+            "file\u{202e}txt.html",
+            "document.html.exe",
+        ] {
             assert_eq!(export.suggested_name(name.into()), "Pseudocode.html");
         }
         assert_eq!(export.suggested_name("α.html".into()), "α.html");
+        assert_eq!(export.suggested_name("catalog.HTML".into()), "catalog.HTML");
+    }
+
+    #[test]
+    fn source_suggestions_keep_only_supported_extensions() {
+        let export = Export::prepare(String::from("x"), Some("txt"), false, false).unwrap();
+        for name in ["1.txt", "draft.PSC", "draft.2.pseudo", "代码.pseudocode"] {
+            assert_eq!(export.suggested_name(name.into()), name);
+        }
+        assert_eq!(
+            export.suggested_name("sample.html".into()),
+            "Pseudocode.txt"
+        );
+    }
+
+    #[test]
+    fn text_cannot_be_silently_truncated_by_the_clipboard() {
+        assert!(check_document("hello\0there").is_err());
+        for format in ["txt", "html", "md", "rtf", "svg", "json", "tex"] {
+            assert!(
+                Export::prepare("{\\rtf1 hello\0there}".into(), Some(format), false, false)
+                    .is_err()
+            );
+        }
     }
 
     #[test]

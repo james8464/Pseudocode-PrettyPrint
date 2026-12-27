@@ -126,7 +126,12 @@ test("an older restore or discard prompt leaves a newer draft available", async 
   const writer = await context.newPage();
   await writer.goto(url);
   await writer.locator("#source").fill("OUTPUT 1");
-  const draftKey = "prettyprint.draft.v1";
+  await writer.waitForFunction(() =>
+    Object.keys(localStorage).some((key) => key.startsWith("prettyprint.draft.v2.")),
+  );
+  const draftKey = await writer.evaluate(() =>
+    Object.keys(localStorage).find((key) => key.startsWith("prettyprint.draft.v2.")),
+  );
   await writer.waitForFunction(
     (key) => JSON.parse(localStorage.getItem(key))?.text === "OUTPUT 1",
     draftKey,
@@ -281,7 +286,9 @@ test("keyboard shortcuts open UTF-8 files, export RTF and save the original sour
 
   const edited = original + "\nOUTPUT 42";
   await source.fill(edited);
-  await page.waitForFunction(() => localStorage.getItem("prettyprint.draft.v1") !== null);
+  await page.waitForFunction(() =>
+    Object.keys(localStorage).some((key) => key.startsWith("prettyprint.draft.v2.")),
+  );
   await page.keyboard.press("Control+Shift+c");
   await page.getByText("Copied formatted text", { exact: true }).waitFor();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), edited);
@@ -299,7 +306,10 @@ test("keyboard shortcuts open UTF-8 files, export RTF and save the original sour
   assert(rtf.includes("\\u8592?"));
   assert(rtf.includes("\\u-10179?\\u-8704?"));
   assert.equal(
-    await page.evaluate(() => JSON.parse(localStorage.getItem("prettyprint.draft.v1")).text),
+    await page.evaluate(() => {
+      const key = Object.keys(localStorage).find((key) => key.startsWith("prettyprint.draft.v2."));
+      return JSON.parse(localStorage.getItem(key)).text;
+    }),
     edited,
   );
 
@@ -528,6 +538,7 @@ test("HTML exports escape source markup and clipboard code stays plain text", as
     const doc = new DOMParser().parseFromString(markup, "text/html");
     return { scripts: doc.scripts.length, body: doc.body.textContent.trim() };
   }, html);
+  assert.match(html, /Content-Security-Policy.*default-src 'none'/);
   assert.equal(result.scripts, 0);
   assert.equal(result.body, text);
   assert.match(html, /#ff7ab2/i);
@@ -809,5 +820,146 @@ test("trace table follows the selected line and keeps its own snapshot per tab",
   await command(page, "trace");
   assert.equal(await page.locator("#trace-columns").inputValue(), "other");
   assert.equal(await page.locator("#trace-body tr").count(), 0);
+  await page.close();
+});
+
+test("separate windows recover, skip and discard only the chosen draft", async () => {
+  const context = await browser.newContext();
+  const first = await context.newPage();
+  const second = await context.newPage();
+  await Promise.all([first.goto(url), second.goto(url)]);
+  await first.locator("#source").fill("OUTPUT 11");
+  await second.locator("#source").fill("OUTPUT 222");
+  await second.waitForFunction(
+    () =>
+      Object.keys(localStorage).filter((key) => key.startsWith("prettyprint.draft.v2.")).length ===
+      2,
+  );
+  await second.reload();
+  await second.locator("#skip-draft").click();
+  assert.equal(await second.locator("#source").inputValue(), "");
+  await second.reload();
+  const picker = second.locator("#draft-picker");
+  assert.equal(await picker.locator("option").count(), 2);
+  const label = await picker.locator("option").filter({ hasText: "10 characters" }).textContent();
+  await picker.selectOption({ label });
+  await second.locator("#discard-draft").click();
+  await second.locator("#restore-draft").click();
+  assert.equal(await second.locator("#source").inputValue(), "OUTPUT 11");
+  await context.close();
+});
+
+test("copy for report overrides raw RTF for a range without changing preferences", async () => {
+  const page = await browser.newPage({ permissions: ["clipboard-read", "clipboard-write"] });
+  await page.goto(url);
+  const source = page.locator("#source");
+  const text = "INPUT n\nIF n > 0 THEN\n  OUTPUT n\nENDIF";
+  await source.fill(text);
+  await page.locator("#copy-format").selectOption("rtfcode");
+  await page.locator("#position").click();
+  const range = page.locator("#jump-range");
+  await range.fill("3-9");
+  await range.press("Enter");
+  assert.equal(await range.evaluate((field) => field.validity.valid), false);
+  await range.fill("2–3");
+  await range.press("Enter");
+  await command(page, "copy");
+  await page.getByText("Copied formatted text", { exact: true }).waitFor();
+  assert.equal(
+    await page.evaluate(() => navigator.clipboard.readText()),
+    "IF n > 0 THEN\n  OUTPUT n",
+  );
+  assert(
+    await page.evaluate(async () =>
+      (await navigator.clipboard.read())[0].types.includes("text/html"),
+    ),
+  );
+  assert.equal(await page.locator("#copy-format").inputValue(), "rtfcode");
+  assert.equal(await source.inputValue(), text);
+  await page.close();
+});
+
+test("line navigation and selection export use only the chosen lines of a large source", async () => {
+  const page = await browser.newPage();
+  await page.goto(url);
+  const source = page.locator("#source");
+  const text = "OUTPUT 12345\n".repeat(4000) + 'OUTPUT "α"\nOUTPUT "😀"\nOUTPUT 0';
+  await page.locator("#file-picker").setInputFiles({
+    name: "lesson.pseudo",
+    mimeType: "text/plain",
+    buffer: Buffer.from(text),
+  });
+  await page.waitForFunction(() => document.querySelector("#preview").textContent.includes("α"));
+  await page.locator('[data-layout="view"]').click();
+  await page.keyboard.press("Control+g");
+  await page.locator("#jump-range").fill("4001");
+  await page.locator("#jump-range").press("Enter");
+  assert.equal(await source.evaluate((el) => el.selectionStart), text.indexOf('OUTPUT "α"'));
+  assert(await source.evaluate((el) => el.scrollTop > 0));
+  await command(page, "go-to-line");
+  await page.locator("#jump-range").fill("4001-4002");
+  await page.locator("#jump-range").press("Enter");
+  for (const kind of ["txt", "html", "svg", "rtf", "docx", "md", "tex", "png"]) {
+    await page.locator("#export-format").selectOption(kind);
+    const [file] = await Promise.all([
+      page.waitForEvent("download"),
+      kind === "txt" ? page.keyboard.press("Control+Shift+e") : command(page, "export-selection"),
+    ]);
+    assert.equal(file.suggestedFilename(), "lesson-lines-4001-4002." + kind);
+    const data = await readFile(await file.path());
+    if (kind === "txt") assert.equal(data.toString(), 'OUTPUT "α"\nOUTPUT "😀"');
+    if (kind === "png") assert.equal(data.readUInt32BE(), 0x89504e47);
+    else if (kind === "docx") assert.equal(data.readUInt32LE(), 0x04034b50);
+    else {
+      assert(!data.toString().includes("12345"));
+      assert(data.toString().includes("OUTPUT"));
+    }
+  }
+  assert.equal(await source.inputValue(), text);
+  await page.close();
+});
+
+test("custom PNG page length exports numbered pages and leaves SVG continuous", async () => {
+  const page = await browser.newPage();
+  await page.goto(url);
+  await page.locator("#source").fill("OUTPUT 1\nOUTPUT 2\nOUTPUT 3");
+  await command(page, "images");
+  await page.locator('[name="linesPerPage"]').fill("2");
+  await page.locator('#image-settings button[type="submit"]').click();
+  await page.locator("#export-format").selectOption("png");
+  const [archive] = await Promise.all([
+    page.waitForEvent("download"),
+    page.locator("#export").click(),
+  ]);
+  assert.match(archive.suggestedFilename(), /\.zip$/);
+  const data = await readFile(await archive.path());
+  assert(data.includes("Page-001.png") && data.includes("Page-002.png"));
+  assert(!data.includes("Page-003.png"));
+  assert.equal((await exportDocument(page, "svg")).toString().match(/OUTPUT/g).length, 3);
+  await page.close();
+});
+
+test("the desktop trace uses the native plain-text clipboard and preserves negative values", async () => {
+  const page = await browser.newPage();
+  await page.addInitScript(() => {
+    window.__TAURI__ = {
+      core: {
+        invoke: async (command, payload) => {
+          if (command === "copy_text") window.traceClipboard = payload.text;
+        },
+      },
+    };
+  });
+  await page.goto(url);
+  await page.locator("#source").fill("INPUT x");
+  await command(page, "trace");
+  await page.locator("#trace-values input").fill("-42");
+  await page.locator("#trace-output").fill("=SUM(A1:A4)");
+  await page.locator("#trace-add").click();
+  await page.locator("#trace-copy").click();
+  assert.equal(
+    await page.evaluate(() => window.traceClipboard),
+    "Step\tLine\tx\tOutput\n1\t1\t-42\t'=SUM(A1:A4)\n",
+  );
   await page.close();
 });

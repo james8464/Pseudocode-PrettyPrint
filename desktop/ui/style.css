@@ -549,11 +549,22 @@ pre:focus-visible {
   height: 15px;
 }
 #position {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  min-height: 20px;
   font-variant-numeric: tabular-nums;
   min-width: 82px;
   text-align: right;
   border-left: 1px solid var(--edge);
   padding-left: 14px;
+}
+#position:hover {
+  color: var(--focus);
 }
 .wrap input {
   appearance: none;

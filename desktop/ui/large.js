@@ -77,9 +77,21 @@ export function largePreview(preview) {
     if (latest) run();
   }
 
+  function stopWorker() {
+    if (worker) {
+      worker.onmessage = null;
+      worker.onerror = null;
+      worker.terminate();
+      worker = null;
+    }
+    if (workerUrl) {
+      URL.revokeObjectURL(workerUrl);
+      workerUrl = null;
+    }
+  }
+
   function runLocally() {
-    worker?.terminate();
-    worker = null;
+    stopWorker();
     fallback ??= createHighlighter();
     if (active) {
       finish(fallback(active.text, active.rules, active.dialect));
@@ -112,6 +124,16 @@ export function largePreview(preview) {
     }
   }
 
+  function close() {
+    stopWorker();
+    observer?.disconnect();
+    observer = null;
+    active = null;
+    latest = null;
+    fallback = null;
+    preview.removeAttribute("aria-busy");
+  }
+
   return {
     show(text, rules, dialect, complete) {
       // keep only one pending edit when the user types faster than the worker
@@ -121,18 +143,11 @@ export function largePreview(preview) {
     },
     clear() {
       if (!latest && !observer) return;
-      latest = null;
-      observer?.disconnect();
-      observer = null;
+      // release cached text as soon as a large document leaves the editor
+      close();
       preview.replaceChildren();
-      preview.removeAttribute("aria-busy");
     },
-    close() {
-      worker?.terminate();
-      if (workerUrl) URL.revokeObjectURL(workerUrl);
-      worker = null;
-      active = null;
-    },
+    close,
   };
 }
 

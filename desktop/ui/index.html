@@ -124,8 +124,10 @@
                 <option value="rtf">Rich text (RTF)</option>
                 <option value="png">Image (PNG)</option>
                 <option value="txt">Plain text</option>
-                <option value="markup">HTML code</option>
-                <option value="rtfcode">RTF code</option>
+                <optgroup label="Source code only">
+                  <option value="markup">HTML code (plain text)</option>
+                  <option value="rtfcode">RTF code (plain text)</option>
+                </optgroup>
               </select>
             </label>
           </div>
@@ -251,12 +253,37 @@
             ><button type="button" id="customise">Customise…</button>
           </div>
           <label class="wrap"><input id="wrap" type="checkbox" /> Wrap lines</label>
-          <span id="position" aria-label="Cursor position">Ln 1, Col 1</span>
+          <button
+            type="button"
+            id="position"
+            title="Go to line or select range…"
+            aria-haspopup="dialog"
+          >
+            Ln 1, Col 1
+          </button>
         </div>
       </footer>
     </main>
 
     <dialog id="preferences" aria-labelledby="preference-heading"></dialog>
+    <dialog id="jump-dialog" aria-labelledby="jump-title">
+      <form id="jump-form">
+        <h2 id="jump-title">Go to line</h2>
+        <p id="jump-hint"></p>
+        <label for="jump-range">Line or range</label>
+        <input
+          id="jump-range"
+          aria-describedby="jump-hint"
+          maxlength="24"
+          autocomplete="off"
+          required
+        />
+        <div class="dialog-actions">
+          <button type="button" id="jump-cancel">Cancel</button>
+          <button type="submit" class="primary">Go</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="palette-dialog" aria-label="Commands">
       <div class="command-search">
         <svg aria-hidden="true" viewBox="0 0 24 24">
@@ -385,9 +412,16 @@
     <dialog id="draft-dialog" aria-labelledby="draft-title">
       <img src="mark.png" alt="" width="56" height="56" />
       <h2 id="draft-title">Restore unsaved pseudocode?</h2>
-      <p>A draft was saved on this device.</p>
+      <p id="draft-message">
+        Restore your work or open a new document and keep the draft for later.
+      </p>
+      <label id="draft-choice" hidden
+        >Saved on this device
+        <select id="draft-picker"></select>
+      </label>
       <div class="dialog-actions">
         <button id="discard-draft" type="button">Discard draft</button>
+        <button id="skip-draft" type="button">New document</button>
         <button id="restore-draft" class="primary" type="button" autofocus>Restore</button>
       </div>
     </dialog>

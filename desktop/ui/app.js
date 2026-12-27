@@ -14,8 +14,8 @@ import { example, format, sliceRuns, toHtml, toRtf } from "./format.js";
 import { decodeRuleFile, dialects, isDialect, parseRules, readableRules } from "./dialects.js";
 import {
   discardDraft,
-  isCurrentDraft,
-  loadDraft,
+  loadDrafts,
+  removeOwnDraft,
   loadSettings,
   newLocalId,
   saveDraft,
@@ -39,8 +39,8 @@ let draftTimer;
 let ownsDraft = false;
 const draftOwner = newLocalId();
 let editingProfile = null;
-let pendingDraft = loadDraft();
-let detachedDraftText = null;
+let pendingDrafts = loadDrafts();
+let restoredDraft = null;
 const settings = loadSettings();
 const dialectSelect = get("dialect");
 let rendered = null;
@@ -179,11 +179,7 @@ function indexLines(text) {
   }
 }
 
-function updatePosition() {
-  const text = source.value;
-  indexLines(text);
-  const offset =
-    source.selectionDirection === "backward" ? source.selectionStart : source.selectionEnd;
+function lineAt(offset) {
   let low = 0,
     high = lineStarts.length - 1;
   while (low < high) {
@@ -191,12 +187,63 @@ function updatePosition() {
     if (lineStarts[middle] <= offset) low = middle;
     else high = middle - 1;
   }
+  return low;
+}
+
+function updatePosition() {
+  const text = source.value;
+  indexLines(text);
+  const offset =
+    source.selectionDirection === "backward" ? source.selectionStart : source.selectionEnd;
+  const line = lineAt(offset);
   let column = 1;
-  for (let index = lineStarts[low]; index < offset; column++) {
+  for (let index = lineStarts[line]; index < offset; column++) {
     index += text.codePointAt(index) > 0xffff ? 2 : 1;
   }
-  get("position").textContent = `Ln ${low + 1}, Col ${column}`;
+  get("position").textContent = `Ln ${line + 1}, Col ${column}`;
 }
+
+const jumpDialog = get("jump-dialog");
+const jumpInput = get("jump-range");
+
+function goToLine() {
+  indexLines(source.value);
+  jumpInput.value = "";
+  jumpInput.setCustomValidity("");
+  get("jump-hint").textContent =
+    lineStarts.length === 1
+      ? "This document has one line."
+      : `Enter a line from 1 to ${lineStarts.length} or a range like 1–${Math.min(5, lineStarts.length)}.`;
+  jumpDialog.showModal();
+  jumpInput.focus();
+}
+
+get("position").onclick = goToLine;
+get("jump-cancel").onclick = () => jumpDialog.close();
+jumpInput.oninput = () => jumpInput.setCustomValidity("");
+get("jump-form").onsubmit = (event) => {
+  event.preventDefault();
+  const match = /^(\d+)(?:\s*[-–]\s*(\d+))?$/.exec(jumpInput.value.trim());
+  const first = Number(match?.[1]);
+  const last = Number(match?.[2] ?? first);
+  if (!match || first < 1 || last < first || last > lineStarts.length) {
+    jumpInput.setCustomValidity("Choose a line or ascending range within this document.");
+    jumpInput.reportValidity();
+    return;
+  }
+  jumpDialog.close();
+  if (document.body.dataset.view === "view") setLayout("split");
+  const start = lineStarts[first - 1];
+  // leave the newline after the last requested line out of the excerpt
+  const end = last === lineStarts.length ? source.value.length : lineStarts[last] - 1;
+  source.focus();
+  source.setSelectionRange(start, match[2] ? end : start, "backward");
+  const height = parseFloat(getComputedStyle(source).lineHeight);
+  source.scrollTop = Math.max(0, (first - 2) * height);
+  source.scrollLeft = 0;
+  updateSelectionCopy();
+  updatePosition();
+};
 
 function updatePreview(previousRuns, nextRuns) {
   // keep existing nodes around the changed range
@@ -242,6 +289,14 @@ function outputRuns() {
   if (rendered.codes) return decodeRoles(renderedSource, rendered.codes);
   // the user may copy before the worker has finished the latest edit
   return format(source.value, selectedProfile()?.rules ?? null, baseDialect()).runs;
+}
+
+function selectedRuns(start, end) {
+  // a small excerpt from a long document only needs its own highlighted spans
+  if (rendered.codes) {
+    return decodeRoles(renderedSource, rendered.codes, start, end);
+  }
+  return sliceRuns(outputRuns(), start, end);
 }
 
 function refresh() {
@@ -317,37 +372,35 @@ function showDocumentStatus() {
 
 function persistDraft() {
   clearTimeout(draftTimer);
-  if (pendingDraft) {
+  if (pendingDrafts.length) {
     return true;
   }
 
   tabs.update();
   const others = tabs.otherDrafts();
   if (source.value !== saved || others.length) {
-    if (source.value === detachedDraftText && !others.length) {
-      return true;
-    }
-    detachedDraftText = null;
-    const stored = saveDraft({
-      owner: draftOwner,
+    const stored = saveDraft(draftOwner, {
       others,
       dirty: source.value !== saved,
       text: source.value,
       name: sourceName,
       dialect: settings.dialect,
     });
-    if (!stored) status("Draft storage is full. Save your changes before closing.", true);
-    ownsDraft ||= stored;
-    return stored;
+    if (!stored) {
+      status("Couldn’t store a draft. Save your changes before closing.", true);
+      return false;
+    }
+    ownsDraft = true;
+  } else if (ownsDraft) {
+    if (!removeOwnDraft(draftOwner)) return false;
+    ownsDraft = false;
   }
 
-  detachedDraftText = null;
-  if (ownsDraft) {
-    const removed = discardDraft(draftOwner);
-    if (removed) ownsDraft = false;
-    return removed;
+  // keep the old recovery copy until the replacement has actually been stored
+  if (restoredDraft) {
+    if (!discardDraft(restoredDraft)) return false;
+    restoredDraft = null;
   }
-
   return true;
 }
 
@@ -380,7 +433,6 @@ const tabs = setupTabs({
       initialExample,
       selection: [source.selectionStart, source.selectionEnd],
       scrollTop: source.scrollTop,
-      detachedDraftText,
     };
   },
   restore(page) {
@@ -388,7 +440,6 @@ const tabs = setupTabs({
     saved = page.saved;
     sourceName = page.name;
     source.value = page.text;
-    detachedDraftText = page.detachedDraftText ?? null;
     const valid =
       isDialect(page.dialect) || settings.profiles.some((profile) => profile.id === page.dialect);
     settings.dialect = valid ? page.dialect : "cambridge";
@@ -491,7 +542,7 @@ const copyLabels = {
   png: "Image",
   txt: "Text",
   rtf: "RTF",
-  markup: "HTML",
+  markup: "HTML Code",
   rtfcode: "RTF Code",
 };
 const exportTypes = {
@@ -540,11 +591,7 @@ function encodeBinary(blob) {
   });
 }
 
-function exportContent(kind) {
-  if (kind === "txt") {
-    return source.value;
-  }
-  const runs = outputRuns();
+function exportContent(kind, runs) {
   const theme = currentTheme();
   if (["docx", "md", "tex"].includes(kind)) {
     return documentOutput(kind, runs, theme);
@@ -553,7 +600,8 @@ function exportContent(kind) {
     return toRtf(runs, theme);
   }
   const header =
-    '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Pseudocode</title>';
+    `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">` +
+    '<meta name="viewport" content="width=device-width, initial-scale=1"><title>Pseudocode</title>';
   return header + toHtml(runs, theme);
 }
 
@@ -568,8 +616,7 @@ async function saveOutput(name, content, format) {
   return name;
 }
 
-function printCurrent() {
-  const runs = outputRuns();
+function printCurrent(runs = outputRuns()) {
   if (!runs.length) {
     status("Enter some pseudocode to print.", true);
     return;
@@ -577,7 +624,20 @@ function printCurrent() {
   return printDocument(runs, currentTheme(), readPreferences().margin);
 }
 
-const trace = setupTrace({ source, get, tabs, saveOutput });
+async function copyPlainText(text) {
+  if (invoke) return invoke("copy_text", { text });
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch {
+      // the browser may still allow the copy event for a local file
+    }
+  }
+  if (!copyInBrowser(text, null)) throw new Error("Clipboard unavailable.");
+}
+
+const trace = setupTrace({ source, get, tabs, saveOutput, copyText: copyPlainText });
 const smart = setupSmart({ source, get, applyDialect, baseDialect, status, trace });
 const images = setupImages({ get, outputRuns, currentTheme, status, saveOutput });
 setupShell({
@@ -591,31 +651,54 @@ setupShell({
   smart,
   images,
   print: printCurrent,
+  goToLine,
+  exportSelection: () => save(true, true),
+  copyReport: () => copyFormatted(source.selectionStart !== source.selectionEnd, "html"),
 });
 
-async function save(isExport) {
+async function save(isExport, selectionOnly = false) {
   if (isExport && source.value !== renderedSource) refresh();
   if (isExport && !rendered) {
     return;
   }
   const kind = isExport ? exportFormat.value : "txt";
-  const base = sourceName.replace(/\.[^.]+$/, "") || "Pseudocode";
+  const start = source.selectionStart;
+  const end = source.selectionEnd;
+  if (selectionOnly && start === end) {
+    status("Select some pseudocode to export.", true);
+    return;
+  }
+  let base = sourceName.replace(/\.[^.]+$/, "") || "Pseudocode";
+  if (selectionOnly) {
+    const first = lineAt(start) + 1;
+    const last = lineAt(end - 1) + 1;
+    base += first === last ? `-line-${first}` : `-lines-${first}-${last}`;
+  }
   // never suggest an executable or web extension for plain source
   const sourceFile = /\.(txt|pseudo|pseudocode|psc)$/i.test(sourceName)
     ? sourceName
     : base + ".txt";
   let name = isExport ? base + "." + kind : sourceFile;
   try {
+    let runs;
+    if (kind !== "txt") {
+      runs = selectionOnly ? selectedRuns(start, end) : outputRuns();
+    }
     if (kind === "pdf") {
-      await printCurrent();
+      await printCurrent(runs);
       return;
     }
     if (kind === "png" || kind === "svg") {
-      await images.exportImage(kind, base);
+      await images.exportImage(kind, base, runs);
       return;
     }
     const page = tabs.current();
-    const content = await exportContent(kind);
+    let content;
+    if (kind === "txt") {
+      content = selectionOnly ? source.value.slice(start, end) : source.value;
+    } else {
+      content = await exportContent(kind, runs);
+    }
     name = await saveOutput(name, content, kind);
     if (!name) return;
 
@@ -695,12 +778,8 @@ async function copyOutput(kind, text, runs) {
   if (kind === "markup") text = toHtml(runs, theme);
   if (kind === "rtfcode") text = toRtf(runs, theme);
   const html = kind === "html" ? toHtml(runs, theme) : null;
-  if (invoke) {
-    if (html) {
-      return invoke("copy_formatted", { text, html });
-    }
-    return invoke("copy_text", { text });
-  }
+  if (!html) return copyPlainText(text);
+  if (invoke) return invoke("copy_formatted", { text, html });
   if (copyInBrowser(text, html)) {
     return;
   }
@@ -712,7 +791,7 @@ async function copyOutput(kind, text, runs) {
   return navigator.clipboard.write([new ClipboardItem(items)]);
 }
 
-async function copyFormatted(selectionOnly) {
+async function copyFormatted(selectionOnly, kind = copyFormat.value) {
   if (source.value !== renderedSource) refresh();
   if (!rendered) {
     return;
@@ -722,14 +801,12 @@ async function copyFormatted(selectionOnly) {
   if (selectionOnly && start === end) {
     return;
   }
-  const kind = copyFormat.value;
   const text = selectionOnly ? source.value.slice(start, end) : source.value;
   try {
     // plain text can skip the full highlighting pass on long documents
     let runs = [];
     if (kind !== "txt") {
-      runs = outputRuns();
-      if (selectionOnly) runs = sliceRuns(runs, start, end);
+      runs = selectionOnly ? selectedRuns(start, end) : outputRuns();
     }
     await copyOutput(kind, text, runs);
     const messages = {
@@ -737,8 +814,8 @@ async function copyFormatted(selectionOnly) {
       png: "image",
       txt: "plain text",
       rtf: "rich text",
-      markup: "HTML code",
-      rtfcode: "RTF code",
+      markup: "HTML code as plain text",
+      rtfcode: "RTF code as plain text",
     };
     status("Copied " + messages[kind]);
     statusTimer = setTimeout(() => {
@@ -748,24 +825,6 @@ async function copyFormatted(selectionOnly) {
     status("Couldn’t copy. " + (error.message ?? error), true);
   }
 }
-
-document.addEventListener("keydown", (event) => {
-  if (document.querySelector("dialog[open]") || event.altKey || !(event.metaKey || event.ctrlKey)) {
-    return;
-  }
-  const buttonId = {
-    o: "open",
-    e: "export",
-    c: event.shiftKey ? "copy" : undefined,
-  }[event.key.toLowerCase()];
-  if (buttonId) {
-    event.preventDefault();
-    get(buttonId).click();
-  } else if (event.key.toLowerCase() === "s") {
-    event.preventDefault();
-    save(false);
-  }
-});
 
 globalThis.addEventListener("pagehide", persistDraft);
 document.addEventListener("visibilitychange", () => {
@@ -778,7 +837,6 @@ globalThis.addEventListener("beforeunload", (event) => {
   }
 });
 refresh();
-if (pendingDraft) get("draft-dialog").showModal();
 
 function applyDialect(dialect) {
   settings.dialect = dialect;
@@ -925,10 +983,38 @@ get("delete-rules").addEventListener("click", () => {
 });
 
 const draftDialog = get("draft-dialog");
-draftDialog.addEventListener("cancel", (event) => event.preventDefault());
+const draftPicker = get("draft-picker");
+
+function showDrafts() {
+  if (!pendingDrafts.length) {
+    draftDialog.close();
+    return;
+  }
+  draftPicker.replaceChildren();
+  get("draft-choice").hidden = pendingDrafts.length === 1;
+  for (const { draft } of pendingDrafts) {
+    const title = draft.name || "Untitled";
+    const time = draft.updated ? new Date(draft.updated).toLocaleString() : "";
+    const count = 1 + (draft.others?.length ?? 0);
+    const summary = count > 1 ? count + " tabs" : draft.text.length + " characters";
+    draftPicker.add(new Option([title, summary, time].filter(Boolean).join(" · ")));
+  }
+  if (!draftDialog.open) draftDialog.showModal();
+}
+
+function startFresh() {
+  pendingDrafts = [];
+  draftDialog.close();
+  setSource("");
+  source.focus();
+}
+
+draftDialog.addEventListener("cancel", startFresh);
+get("skip-draft").onclick = startFresh;
 get("restore-draft").addEventListener("click", () => {
-  const draft = pendingDraft;
-  pendingDraft = null;
+  restoredDraft = pendingDrafts[draftPicker.selectedIndex];
+  const { draft } = restoredDraft;
+  pendingDrafts = [];
   draftDialog.close();
 
   if (
@@ -943,19 +1029,19 @@ get("restore-draft").addEventListener("click", () => {
   initialExample = false;
   saved = draft.dirty === false ? source.value : null;
   tabs.recover(draft.others);
-  // restoring an older snapshot must leave a newer tab's draft intact
-  if (!isCurrentDraft(draft)) {
-    detachedDraftText = draft.text;
-  }
-  persistDraft();
   refresh();
-  status("Unsaved draft restored");
+  if (persistDraft()) status("Unsaved draft restored");
   source.focus();
 });
 
 get("discard-draft").addEventListener("click", () => {
-  const draft = pendingDraft;
-  pendingDraft = null;
-  if (isCurrentDraft(draft)) discardDraft(draft.owner);
-  draftDialog.close();
+  const index = draftPicker.selectedIndex;
+  if (!discardDraft(pendingDrafts[index])) {
+    get("draft-message").textContent = "Couldn’t remove the draft from this device.";
+    return;
+  }
+  pendingDrafts.splice(index, 1);
+  showDrafts();
 });
+
+showDrafts();

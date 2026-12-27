@@ -1,0 +1,20 @@
+[[permission]]
+identifier = "editor-actions"
+description = "Open the preferences window and work with documents in the editor"
+commands.allow = [
+    "open_preferences",
+    "toggle_fullscreen",
+    "check_updates",
+    "installed_version",
+    "open_source",
+    "save_file",
+    "copy_formatted",
+    "copy_text",
+    "copy_image",
+    "copy_rtf",
+]
+
+[[permission]]
+identifier = "preferences-actions"
+description = "Close preferences and report when the startup check has finished"
+commands.allow = ["close_preferences", "finish_startup_check"]
