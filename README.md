@@ -1,14 +1,16 @@
 # Pseudocode PrettyPrint
 
-Paste pseudocode into PrettyPrint, choose the convention your course uses and copy the highlighted result into a report. You can also open a text file and export your work offline.
+I made PrettyPrint for the point where the pseudocode is finished and you still have to get it into a report looking the way it did in the editor.
 
-[Editing tools](#edit-and-check-code) · [Trace a loop](#trace-a-loop) · [Colours and fonts](#choose-colours-and-fonts) · [Sharing](#share-your-work)
+[Open PrettyPrint](https://pseudocode-prettyprint.onrender.com/), paste a few lines, choose your course’s convention and click **Copy Formatted**. If you’re trying to work out why a loop gives the wrong answer, the [trace table](#trace-a-loop) lets you step through it by hand.
+
+[Editing tools](#edit-and-check-code) · [Offline versions](#install-or-open) · [Colours and fonts](#choose-colours-and-fonts) · [Sharing](#share-your-work)
 
 ## Install or open
 
-- **Browser** — [Open PrettyPrint](https://pseudocode-prettyprint.onrender.com/). To install it, use **File → Add to Dock** in Safari on Mac, or the install option in Chrome or Edge. Open it online once before working offline.
-- **Offline file** — [Download PrettyPrint.html](https://github.com/james8464/Pseudocode-PrettyPrint/releases/latest/download/PrettyPrint.html) and open it in your browser on Mac or Windows.
-- **Windows desktop** — [Download the installer](https://github.com/james8464/Pseudocode-PrettyPrint/releases/latest/download/PseudocodePrettyPrint-Windows-x64.exe) for 64-bit Windows 10 or 11. The installer is unsigned.
+- **Browser**  [Open PrettyPrint](https://pseudocode-prettyprint.onrender.com/). To install it, use **File → Add to Dock** in Safari on Mac, or the install option in Chrome or Edge. Open it online once before working offline.
+- **Offline file**  [Download PrettyPrint.html](https://github.com/james8464/Pseudocode-PrettyPrint/releases/latest/download/PrettyPrint.html) and open it in your browser on Mac or Windows.
+- **Windows desktop**  [Download the installer](https://github.com/james8464/Pseudocode-PrettyPrint/releases/latest/download/PseudocodePrettyPrint-Windows-x64.exe) for 64-bit Windows 10 or 11. The installer is unsigned.
 
 ## Format and copy
 
